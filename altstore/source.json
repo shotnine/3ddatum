@@ -26,8 +26,29 @@
           "NSCameraUsageDescription": "Datum uses the camera and depth sensors to scan objects in 3D and to show your designs in your room."
         }
       },
-      "versions": []
+      "versions": [
+        {
+          "version": "0.1.0",
+          "buildVersion": "1",
+          "date": "2026-12-26",
+          "localizedDescription": "First version: parametric CAD and 3D scanning on iPhone and iPad.\n\n- Sketch with constraints and dimensions. Extrude, revolve, sweep, loft, holes, threads, fillet, chamfer, shell, draft, patterns, mirror, combine and split.\n- Edit any earlier step or named size, and the rest follows.\n- Scan with guided photos, LiDAR or the Face ID camera, clean the scan up, and turn it into a solid.\n- Measure, section, find overlaps, estimate stress.\n- Drawings, 3-axis G-code, AR preview. Opens STEP, IGES, BREP, STL, OBJ, PLY, USDZ and DXF.\n\nThis is an early version. The modelling core is covered by automatic tests, but the screens and scanning have not been tried on a device yet. Keep a STEP export of anything important.",
+          "downloadURL": "https://github.com/shotnine/datum/releases/download/v0.1.0/Datum-0.1.0.ipa",
+          "size": 13990360,
+          "minOSVersion": "17.0"
+        }
+      ]
     }
   ],
-  "news": []
+  "news": [
+    {
+      "title": "Datum 0.1.0",
+      "identifier": "release-0.1.0",
+      "caption": "First version: parametric CAD and 3D scanning on iPhone and iPad.",
+      "date": "2026-12-26",
+      "tintColor": "#FF9A3D",
+      "appID": "com.shotnine.datum",
+      "notify": true,
+      "url": "https://github.com/shotnine/datum/releases/tag/v0.1.0"
+    }
+  ]
 }

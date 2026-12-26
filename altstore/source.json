@@ -26,8 +26,29 @@
           "NSCameraUsageDescription": "3D Datum uses the camera and depth sensors to scan objects in 3D and to show your designs in your room."
         }
       },
-      "versions": []
+      "versions": [
+        {
+          "version": "0.1.1",
+          "buildVersion": "2",
+          "date": "2026-12-26",
+          "localizedDescription": "Sizes are always at hand, ready for a print request.\n\n- The outer size stays on screen while you model, in mm and inches. Tap it for width, depth and height, or hold it to copy.\n- Select something to see the size of just that body. Scans count too.\n- The home screen shows each design's size. Hold a design to copy it. Designs from 0.1.0 show theirs after you open them once.\n- Export shows the size, can add it to the file name, and puts it in the subject when you send by mail.\n\n**Datum is now called 3D Datum.** It installs as a separate app next to the old one. To bring your designs along: open the new app once, then in Files › On My iPhone copy them from Datum › Designs to 3D Datum › Designs. Check they open before you delete the old app.\n\nThe screens have not been tried on a device yet. Keep a STEP export of anything important.",
+          "downloadURL": "https://github.com/shotnine/3ddatum/releases/download/v0.1.1/3DDatum-0.1.1.ipa",
+          "size": 14050825,
+          "minOSVersion": "17.0"
+        }
+      ]
     }
   ],
-  "news": []
+  "news": [
+    {
+      "title": "3D Datum 0.1.1",
+      "identifier": "release-0.1.1",
+      "caption": "Sizes are always at hand, ready for a print request.",
+      "date": "2026-12-26",
+      "tintColor": "#FF9A3D",
+      "appID": "com.shotnine.3ddatum",
+      "notify": true,
+      "url": "https://github.com/shotnine/3ddatum/releases/tag/v0.1.1"
+    }
+  ]
 }

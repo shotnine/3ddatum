@@ -17,8 +17,8 @@ import SwiftUI
         }
         var hint: String {
             switch self {
-            case .select: "Tap lines or points to select them. Drag points to move them."
-            case .line: "Drag to draw. Start at the last end to continue."
+            case .select: "Tap lines or points to select them. Drag points to move them, or empty space to turn the view."
+            case .line: "Drag to draw. Hold Axis or Angle to keep it straight."
             case .rectangle: "Drag from corner to corner."
             case .centerRectangle: "Drag from the center to a corner."
             case .circle: "Drag from the center outwards."
@@ -62,6 +62,17 @@ import SwiftUI
     @Published var ghost: [[Vec2]] = []
     @Published var snap: (Vec2, Snap)?
     @Published var taps: [Int] = []
+    /// Looking straight at the paper, or drawing on it in the 3D view.
+    @Published var flat = UserDefaults.standard.bool(forKey: "flatSketch") { didSet { UserDefaults.standard.set(flat, forKey: "flatSketch"); w.camera.stop(); w.camera.locked = flat ? frame : nil; if !flat { faceUp() } } }
+    @Published private(set) var lock: DirectionLock?
+    @Published private(set) var latched: DirectionLock?
+    /// Shift or Option on a keyboard.
+    @Published private(set) var keyLock: DirectionLock?
+    /// The direction in force: where it starts, where it goes, and the line its angle counts from.
+    struct Locked { var from: Vec2, result: DirectionLock.Result, kind: DirectionLock, base: Int? }
+    @Published private(set) var locked: Locked?
+    private var pressed: [DirectionLock] = [], pressedAt = Date.distantPast, wasLatched = false, lockUsed = false, squared = false
+    private var grace: (kind: DirectionLock, until: Date)?, finger: Vec2?
     private var pending: Vec2?
     private var past: [Sketch] = [], future: [Sketch] = []
     private var start: (Vec2, Snap)?, dragPoint: Int?, beforeDrag: Sketch?
@@ -98,7 +109,78 @@ import SwiftUI
     func undo() { guard let q = past.popLast() else { return }; future.append(s); s = q; report = SketchSolver.solve(&s, env); prune(); taps = [] }
     func redo() { guard let q = future.popLast() else { return }; past.append(s); s = q; report = SketchSolver.solve(&s, env); prune() }
 
+    // MARK: Locking directions
+
+    func press(_ k: DirectionLock) {
+        pressed.removeAll { $0 == k }; pressed.append(k)
+        pressedAt = Date(); wasLatched = latched == k; lockUsed = false; grace = nil
+        lock = k; refresh()
+    }
+    func release(_ k: DirectionLock) {
+        pressed.removeAll { $0 == k }
+        let tap = Date().timeIntervalSince(pressedAt) < 0.3 && !lockUsed
+        latched = tap && !wasLatched ? k : nil
+        lock = pressed.last ?? latched
+        // Both hands rarely let go at the same moment: the line stays locked a little longer.
+        if lock == nil, start != nil { grace = (k, Date().addingTimeInterval(0.3)) } else { refresh() }
+    }
+    func keys(_ f: UIKeyModifierFlags) { let k: DirectionLock? = f.contains(.shift) ? .axis : f.contains(.alternate) ? .angle : nil; if k != keyLock {
+        // Letting go of the key just before the mouse button still counts.
+        if k == nil, start != nil, let o = keyLock { grace = (o, Date().addingTimeInterval(0.3)) }
+        keyLock = k
+    } }
+    /// Shows where a click would land.
+    func hover(_ p: Vec2?) {
+        guard start == nil else { return }
+        guard let p, !edgeOn, ![.select, .text, .trim, .extend, .offset, .mirror, .project].contains(tool) else { if snap != nil, taps.isEmpty { snap = nil }; return }
+        snap = find(p)
+    }
+    private func refresh() { if let p = finger, start != nil { moved(p) } }
+    private var activeLock: DirectionLock? { lock ?? keyLock ?? grace.flatMap { $0.until > Date() ? $0.kind : nil } }
+    /// The line that angles count from: one that ends or passes where the new one starts.
+    private func baseLine(_ q: Snap) -> Int? {
+        switch q {
+        case .point(let i): s.curves.last { $0.isLine && $0.points.contains(i) }?.id
+        case .onCurve(let c), .mid(let c): s.curve(c)?.isLine == true ? c : nil
+        default: nil
+        }
+    }
+    /// The end of a shape drawn from `a` with the finger at `p`, kept on the locked direction.
+    private func lockedEnd(_ a: (Vec2, Snap), _ p: Vec2, _ k: DirectionLock) -> (Vec2, Snap)? {
+        let line = k == .angle ? baseLine(a.1) : nil
+        var base = Vec2(1, 0)
+        // Count from the direction that line runs into the start, so 0° carries straight on.
+        if let c = line.flatMap(s.curve) { let l = s.polyline(c); base = (l[0] - a.0).length < 1e-9 ? l[0] - l[1] : l[1] - l[0] }
+        guard let r = k.apply(p - a.0, base: base) else { return nil }
+        if locked?.result.dir != r.dir { UISelectionFeedbackGenerator().selectionChanged() }
+        locked = Locked(from: a.0, result: r, kind: k, base: line); lockUsed = true
+        let near = find(p)
+        switch near.1 {
+        case .point, .mid: let d = near.0 - a.0; if abs(DatumCore.cross(d, r.dir)) < 1e-6, DatumCore.dot(d, r.dir) > 0 { return near }
+        default: break
+        }
+        var length = r.length, best = reach * 0.6, level = false
+        // Stop level with another point, such as the opposite corner.
+        if k == .axis { for q in s.points where (q.p - a.0).length > 1e-9 { let t = DatumCore.dot(q.p - a.0, r.dir), d = gap(r.dir * (t - r.length)); if t > 1e-9, d < best { best = d; length = t; level = true } } }
+        if !level, snapToGrid { let g = gridStep; length = (length / g).rounded() * g }
+        return (a.0 + r.dir * length, .none)
+    }
+
     // MARK: Screen and paper
+
+    /// How long a step on the paper looks, in mm at the middle of the view. Same as its length when seen flat.
+    func gap(_ d: Vec2) -> Double { seen(d).length }
+    private func seen(_ d: Vec2) -> Vec2 { let a = w.camera.axes, q: Vec3 = frame.x * d.x + frame.y * d.y; return Vec2(DatumCore.dot(q, a.right), DatumCore.dot(q, a.up)) }
+    /// Seen nearly edge-on, a small touch would land far away on the paper.
+    var edgeOn: Bool { abs(DatumCore.dot(w.camera.axes.back, frame.z)) < 0.15 }
+    var turning: Bool { tool == .select && dragPoint == nil && !flat }
+    /// Turns the view only if the paper can't be drawn on well from here.
+    func faceUp(_ box: (Vec3, Vec3)? = nil) {
+        let b = w.camera.axes.back, k = DatumCore.dot(b, frame.z)
+        guard abs(k) < 0.35 else { if let q = box { w.camera.fit(q.0, q.1) }; return }
+        let v: Vec3 = (b + frame.z * (k < 0 ? -0.8 : 0.8)).unit
+        w.camera.look(yaw: atan2(v.y, v.x), pitch: asin(max(-1, min(1, v.z))), fit: box)
+    }
 
     func paper(_ p: CGPoint) -> Vec2 { let (o, d) = w.camera.ray(p); return frame.hit(o, d).map(frame.to2D) ?? .zero }
     func screen(_ p: Vec2) -> CGPoint { w.camera.project(frame.to3D(p))?.0 ?? .zero }
@@ -110,9 +192,9 @@ import SwiftUI
     }
     func find(_ p: Vec2, not: Set<Int> = []) -> (Vec2, Snap) {
         var best = reach, out: (Vec2, Snap) = (p, .none)
-        for q in s.points where !not.contains(q.id) { let d = (q.p - p).length; if d < best { best = d; out = (q.p, .point(q.id)) } }
+        for q in s.points where !not.contains(q.id) { let d = gap(q.p - p); if d < best { best = d; out = (q.p, .point(q.id)) } }
         if out.1 != .none { return out }
-        for c in s.curves where c.isLine { let l = s.polyline(c), m = (l[0] + l[1]) / 2, d = (m - p).length; if d < best * 0.8 { best = d; out = (m, .mid(c.id)) } }
+        for c in s.curves where c.isLine { let l = s.polyline(c), m = (l[0] + l[1]) / 2, d = gap(m - p); if d < best * 0.8 { best = d; out = (m, .mid(c.id)) } }
         if out.1 != .none { return out }
         if let (c, q, d) = curve(at: p), d < reach * 0.8 { return (q, .onCurve(c)) }
         if snapToGrid { let g = gridStep; return (Vec2((p.x / g).rounded() * g, (p.y / g).rounded() * g), .grid) }
@@ -123,7 +205,7 @@ import SwiftUI
         for c in s.curves {
             let l = s.polyline(c)
             for i in 1..<max(1, l.count) {
-                let u = l[i] - l[i - 1], t = max(0, min(1, DatumCore.dot(p - l[i - 1], u) / max(DatumCore.dot(u, u), 1e-18))), q = l[i - 1] + u * t, d = (q - p).length
+                let u = l[i] - l[i - 1], z = seen(u), t = max(0, min(1, DatumCore.dot(seen(p - l[i - 1]), z) / max(DatumCore.dot(z, z), 1e-18))), q = l[i - 1] + u * t, d = gap(q - p)
                 if d < best?.2 ?? .infinity { best = (c.id, q, d) }
             }
         }
@@ -142,26 +224,37 @@ import SwiftUI
     // MARK: Touches
 
     func began(_ p: Vec2) {
-        note = nil
+        note = nil; locked = nil; squared = false; grace = nil; finger = p
+        if edgeOn, tool != .select { note = "The sketch is seen from the side. Turn the view, or tap Flat."; start = nil; return }
         if tool == .select {
             var best = reach, hit: Int?
-            for q in s.points where q.id != 0 { let d = (q.p - p).length; if d < best { best = d; hit = q.id } }
+            for q in s.points where q.id != 0 && !edgeOn { let d = gap(q.p - p); if d < best { best = d; hit = q.id } }
             dragPoint = hit; beforeDrag = s; start = (p, .none)
             return
         }
         start = find(p); snap = start
     }
     func moved(_ p: Vec2) {
+        finger = p; locked = nil; squared = false
         if tool == .select {
             guard let i = dragPoint else { return }
-            var q = beforeDrag ?? s
+            var q = beforeDrag ?? s, p = p
+            if let k = activeLock { let o = q.pos(i); if let r = k.apply(p - o) { p = o + r.dir * r.length; locked = Locked(from: o, result: r, kind: k, base: nil); lockUsed = true } }
             _ = SketchSolver.solve(&q, env, drag: (i, p), analyse: false)
             s = q
             return
         }
         guard let a = start else { return }
         var b = find(p)
+        if let k = activeLock {
+            switch tool {
+            case .line, .polygon, .slot, .ellipse: if let q = lockedEnd(a, p, k) { b = q }
+            case .rectangle, .centerRectangle: b = (a.0 + DirectionLock.square(b.0 - a.0), .none); lockUsed = true; squared = true
+            default: break
+            }
+        }
         switch tool {
+        case .line where locked != nil: ghost = [[a.0, b.0]]
         case .line:
             // Nearly level or upright lines become exactly so.
             if case .point = b.1 {} else { let d = b.0 - a.0; if abs(d.y) < abs(d.x) * 0.06 { b.0.y = a.0.y } else if abs(d.x) < abs(d.y) * 0.06 { b.0.x = a.0.x } }
@@ -178,12 +271,12 @@ import SwiftUI
         snap = b
     }
     func ended(_ p: Vec2, moved far: Bool) {
-        defer { ghost = []; start = nil; if tool != .arc && tool != .spline { snap = nil } }
+        defer { ghost = []; keyLock = nil; start = nil; finger = nil; locked = nil; grace = nil; if tool != .arc && tool != .spline { snap = nil } }
         if tool == .select {
             if far, dragPoint != nil, let b = beforeDrag, b != s {
                 past.append(b); future = []
                 // Dropping one free point on another joins them.
-                if let i = dragPoint, case .point(let j) = find(s.pos(i), not: [i]).1, (s.pos(i) - s.pos(j)).length < reach * 0.6 {
+                if let i = dragPoint, case .point(let j) = find(s.pos(i), not: [i]).1, gap(s.pos(i) - s.pos(j)) < reach * 0.6 {
                     var q = s; q.merge(i, into: j); let r = SketchSolver.solve(&q, env)
                     if r.solved || !report.solved { s = q }
                 }
@@ -199,9 +292,10 @@ import SwiftUI
             draw(a, b)
         } else { tap(p) }
     }
-    func cancelled() { if let b = beforeDrag { s = b }; dragPoint = nil; beforeDrag = nil; start = nil; ghost = []; snap = nil }
+    func cancelled() { if let b = beforeDrag { s = b }; dragPoint = nil; beforeDrag = nil; start = nil; finger = nil; locked = nil; grace = nil; ghost = []; snap = nil }
 
     private func draw(_ a: (Vec2, Snap), _ b: (Vec2, Snap)) {
+        let held = locked, square = squared
         change { k in
             let cons = construction
             switch tool {
@@ -210,15 +304,20 @@ import SwiftUI
                 guard i != j else { throw Failure("The line has no length") }
                 let l = k.add(.line(i, j), construction: cons), d = b.0 - a.0
                 let free = { (q: Snap) in if case .grid = q { true } else { q == .none } }
-                if free(b.1) || free(a.1) { if abs(d.y) < 1e-9 { k.constrain(.horizontal, curves: [l]) } else if abs(d.x) < 1e-9 { k.constrain(.vertical, curves: [l]) } }
+                if free(b.1) || free(a.1) { if abs(d.y) < 1e-9 { k.constrain(.horizontal, curves: [l]) } else if abs(d.x) < 1e-9 { k.constrain(.vertical, curves: [l]) }
+                    // A locked quarter turn from a slanted line keeps following that line.
+                    else if let h = held, let c = h.base { if abs(h.result.degrees) == 90 { k.constrain(.perpendicular, curves: [c, l]) } else if h.result.degrees == 0 || h.result.degrees == 180 { k.constrain(.parallel, curves: [c, l]) } }
+                }
             case .rectangle:
                 guard abs(a.0.x - b.0.x) > 1e-6, abs(a.0.y - b.0.y) > 1e-6 else { throw Failure("The rectangle has no area") }
                 let l = k.addRectangle(a.0, b.0, construction: cons)
+                if square { k.constrain(.equal, curves: [l[0], l[1]]) }
                 attach(k.curve(l[0])!.points[0], a.1, &k); attach(k.curve(l[2])!.points[0], b.1, &k)
             case .centerRectangle:
                 let d = b.0 - a.0, m = point(a, &k)
                 guard abs(d.x) > 1e-6, abs(d.y) > 1e-6 else { throw Failure("The rectangle has no area") }
                 let l = k.addRectangle(a.0 - d, b.0, construction: cons), p = k.curve(l[0])!.points[0], q = k.curve(l[2])!.points[0]
+                if square { k.constrain(.equal, curves: [l[0], l[1]]) }
                 let g = k.add(.line(p, q), construction: true); k.constrain(.midpoint, points: [m], curves: [g]); attach(q, b.1, &k)
             case .circle:
                 let c = k.add(.circle(center: point(a, &k), r: (b.0 - a.0).length), construction: cons)
@@ -279,13 +378,29 @@ import SwiftUI
         }
     }
 
+    // MARK: Keys
+
+    var keys: [Shortcut] {
+        func pick(_ t: Tool, _ k: KeyEquivalent, _ m: EventModifiers = []) -> Shortcut { Shortcut(t.title, k, m) { self.tool = t } }
+        return [
+            Shortcut("Undo", "z", .command) { self.undo() }, Shortcut("Redo", "z", [.command, .shift]) { self.redo() },
+            Shortcut("Select or Cancel", .escape) { self.cancelled(); self.tool = .select; self.points = []; self.curves = []; self.texts = [] },
+            Shortcut("Finish Spline", .return) { if self.tool == .spline { self.finishSpline(closed: false) } },
+            Shortcut("Delete", .delete) { if !self.points.isEmpty || !self.curves.isEmpty || !self.texts.isEmpty { self.deleteSelection() } },
+            Shortcut("Dimension", "d") { if let k = self.choices.first(where: \.isDimension) { self.apply(k) } else { self.note = "Select a line, a circle or two points first." } },
+            pick(.line, "l"), pick(.rectangle, "r"), pick(.centerRectangle, "r", .shift), pick(.circle, "c"), pick(.arc, "a"), pick(.spline, "s"), pick(.trim, "t"), pick(.extend, "e"), pick(.fillet, "f"), pick(.offset, "o"), pick(.mirror, "m"), pick(.project, "p"),
+            Shortcut("Construction Lines", "x") { if self.curves.isEmpty { self.construction.toggle() } else { self.toggleConstruction() } },
+            Shortcut("Snap to Grid", "g") { self.snapToGrid.toggle() }, Shortcut("Flat or 3D View", "5", .command) { self.flat.toggle() },
+        ]
+    }
+
     // MARK: Selecting and constraining
 
     private func select(_ p: Vec2) {
         // Dimension labels first, then points, curves and text.
         for k in s.constraints where k.kind.isDimension { if let l = label(k), (screen(l.at).x - screen(p).x).magnitude < 26, (screen(l.at).y - screen(p).y).magnitude < 14 { prompt = .dimension(k, isNew: false); return } }
         var best = reach, hit: Int?
-        for q in s.points { let d = (q.p - p).length; if d < best { best = d; hit = q.id } }
+        for q in s.points { let d = gap(q.p - p); if d < best { best = d; hit = q.id } }
         if let h = hit { points.formSymmetricDifference([h]); return }
         if let c = curve(at: p), c.2 < reach { curves.formSymmetricDifference([c.0]); return }
         for t in s.texts { let b = t.outline.flatMap { $0 }.map(t.placed); if let x0 = b.map(\.x).min(), let x1 = b.map(\.x).max(), let y0 = b.map(\.y).min(), let y1 = b.map(\.y).max(), p.x > x0, p.x < x1, p.y > y0, p.y < y1 { texts.formSymmetricDifference([t.id]); return } }

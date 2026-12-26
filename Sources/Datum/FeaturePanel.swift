@@ -5,19 +5,40 @@ import SwiftUI
 struct FeaturePanel: View {
     @ObservedObject var w: Workspace
     @State private var small = false
+    /// Where the panel has been dragged to, from its place at the bottom.
+    @State private var place = CGSize.zero
+    @State private var pull = CGSize.zero
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 8, coordinateSpace: .global)
+            .onChanged { pull = $0.translation }
+            .onEnded { g in
+                let z = w.camera.size, d = g.translation, x = place.width + d.width, y = place.height + d.height
+                withAnimation(.snappy(duration: 0.2)) {
+                    pull = .zero
+                    // Pulled down past the bottom, only its title stays.
+                    if place.height + d.height > 40 { small = true; place = .zero }
+                    else if small, place == .zero, d.height < -24, abs(d.width) < 40 { small = false }
+                    else { place = CGSize(width: min(z.width / 2, max(-z.width / 2, x)), height: min(0, max(-(z.height - 220), y))) }
+                }
+            }
+    }
     var body: some View {
         if let f = w.current {
             VStack(spacing: 0) {
+              VStack(spacing: 0) {
+                Grabber().padding(.top, 6)
                 HStack {
                     Button("Cancel", role: .cancel) { w.finish(keep: false) }
                     Spacer()
                     Button { withAnimation { small.toggle() } } label: { HStack(spacing: 4) { Text(f.name).font(.headline); Image(systemName: small ? "chevron.up" : "chevron.down").font(.caption) } }.foregroundStyle(.primary)
                     Spacer()
                     Button("OK") { w.finish(keep: true) }.buttonStyle(.borderedProminent).disabled(w.working)
-                }.padding(.horizontal, 14).padding(.vertical, 10)
+                }.padding(.horizontal, 14).padding(.vertical, 8)
+              }.contentShape(Rectangle()).gesture(drag)
                 if let e = w.errors[f.id], w.editing?.field == nil || !(w.editing!.field!.showsBefore) { Label(e, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.red).padding(.horizontal, 14).padding(.bottom, 6).frame(maxWidth: .infinity, alignment: .leading) }
                 if !small { ScrollView { VStack(spacing: 10) { fields(f) }.padding(.horizontal, 14).padding(.bottom, 14) }.frame(maxHeight: 300).fixedSize(horizontal: false, vertical: true) }
-            }.background(.regularMaterial, in: UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18)).shadow(radius: 6, y: 2)
+            }.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18)).padding(.horizontal, 6)
+                .offset(x: place.width + pull.width, y: place.height + pull.height)
         }
     }
     private func bind<T, V>(_ x: T, _ p: WritableKeyPath<T, V>, _ make: @escaping (T) -> Feature.Kind) -> Binding<V> {

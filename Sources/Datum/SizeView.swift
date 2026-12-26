@@ -13,7 +13,7 @@ struct SizeChip: View {
                     if f.name != w.design.name { Text(f.name).font(.caption2).foregroundStyle(.secondary) }
                     Text(f.extent.text(inches: inch)).font(.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(.primary)
                     Text(f.extent.text(inches: !inch)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
-                }.lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 10).padding(.vertical, 6).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                }.lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 10).padding(.vertical, 6).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
             }
             .buttonStyle(.plain).opacity(w.working ? 0.5 : 1)
             .contextMenu {
@@ -51,7 +51,7 @@ struct SizeView: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            List {
+            GlassList {
                 let l = w.pieces
                 if let e = Extent.around(l.map(\.extent)) {
                     Section(l.count > 1 ? "Everything Together" : w.design.name) { SizeRows(name: w.design.name, extent: e, unit: w.design.unit) }
@@ -66,7 +66,7 @@ struct SizeView: View {
                     }
                     Section { Text("The smallest box around the part, as it stands in the design. Hidden bodies don't count.").font(.footnote).foregroundStyle(.secondary) }
                 } else { ContentUnavailableView("Nothing to Measure", systemImage: "ruler", description: Text("Make a solid body or show a hidden one.")) }
-            }.navigationTitle("Size").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() } }
+            }.navigationTitle("Size").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() }.keyboardShortcut(.cancelAction) }
         }
     }
 }

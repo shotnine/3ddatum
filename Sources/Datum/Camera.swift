@@ -49,13 +49,18 @@ import SwiftUI
         scale = min(200, max(0.0005, scale / k))
         target += offset(p, old - scale)
     }
-    func look(yaw y: Double, pitch p: Double) {
+    func look(yaw y: Double, pitch p: Double, fit box: (Vec3, Vec3)? = nil) {
         let from = (yaw, pitch); var turn = (y - from.0).truncatingRemainder(dividingBy: 2 * .pi)
         if turn > .pi { turn -= 2 * .pi } else if turn < -.pi { turn += 2 * .pi }
-        animate { t in self.yaw = from.0 + turn * t; self.pitch = from.1 + (p - from.1) * t }
+        let a = (target, scale), end = box.map { (($0.0 + $0.1) / 2, size(of: $0.0, $0.1)) }
+        animate { t in
+            self.yaw = from.0 + turn * t; self.pitch = from.1 + (p - from.1) * t
+            if let e = end { self.target = a.0 + (e.0 - a.0) * t; self.scale = a.1 * pow(e.1 / a.1, t) }
+        }
     }
+    private func size(of lo: Vec3, _ hi: Vec3) -> Double { max((hi - lo).length, 1) / max(100, min(size.width, size.height) * 0.86) }
     func fit(_ lo: Vec3, _ hi: Vec3) {
-        let c = (lo + hi) / 2, s = max((hi - lo).length, 1) / max(100, min(size.width, size.height) * 0.86), a = (target, scale)
+        let c = (lo + hi) / 2, s = size(of: lo, hi), a = (target, scale)
         animate { t in self.target = a.0 + (c - a.0) * t; self.scale = a.1 * pow(s / a.1, t) }
     }
     private var moving: Task<Void, Never>?

@@ -15,7 +15,7 @@ struct BrowserView: View {
     @State private var mesh: MeshItem?
     var body: some View {
         NavigationStack {
-            List {
+            GlassList {
                 Section("Bodies") {
                     if w.state.bodies.isEmpty { Text("Nothing solid yet").foregroundStyle(.secondary) }
                     ForEach(w.state.bodies) { b in
@@ -51,7 +51,7 @@ struct BrowserView: View {
                     }
                 }
             }
-            .navigationTitle("Browser").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() } }
+            .navigationTitle("Browser").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() }.keyboardShortcut(.cancelAction) }
             .navigationDestination(item: $mesh) { MeshView(w: w, id: $0.id, close: { dismiss() }) }
             .alert("Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) { TextField("Name", text: $name); Button("Cancel", role: .cancel) {}; Button("Rename") { if let r = renaming, !name.isEmpty { let n = name; w.restyle(r.0) { $0.name = n } } } }
         }
@@ -73,7 +73,7 @@ struct MeshView: View {
     private var item: MeshItem? { w.design.meshes.first { $0.id == id } }
     private var mesh: TriMesh? { w.meshes[id] }
     var body: some View {
-        List {
+        GlassList {
             if let m = mesh {
                 let b = m.bounds, d = b.1 - b.0
                 Section {
@@ -157,7 +157,7 @@ struct ParametersView: View {
     @State private var wrong: String?
     var body: some View {
         NavigationStack {
-            List {
+            GlassList {
                 Section {
                     ForEach(w.design.parameters) { p in
                         HStack {
@@ -174,7 +174,7 @@ struct ParametersView: View {
                     }
                     if let e = wrong { Text(e).font(.footnote).foregroundStyle(.red) }
                 } footer: { Text("Use these names in any size, for example “width / 2 + 3 mm”. Works with sqrt, sin, cos, tan, min, max, round and pi.") }
-            }.navigationTitle("Parameters").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() } }
+            }.navigationTitle("Parameters").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() }.keyboardShortcut(.cancelAction) }
         }
     }
     private func add() {
@@ -199,10 +199,10 @@ struct DesignSettings: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            Form {
+            GlassForm {
                 Picker("Units", selection: Binding(get: { w.design.unit }, set: { u in w.change { $0.unit = u }; UserDefaults.standard.set(u.rawValue, forKey: "unit") })) { ForEach(LengthUnit.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                 Section { Text("Sizes written without a unit are read in the new unit. Write “10 mm” or “1 in” to keep a size the same in any unit.").font(.footnote).foregroundStyle(.secondary) }
-            }.navigationTitle("Design Settings").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() } }
+            }.navigationTitle("Design Settings").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() }.keyboardShortcut(.cancelAction) }
         }
     }
 }
@@ -217,7 +217,7 @@ struct LookView: View {
     private func set(_ f: @escaping (inout BodyStyle) -> Void) { let l = ids; w.change { d in for i in l { var s = d.styles[i] ?? BodyStyle(); f(&s); d.styles[i] = s } } }
     var body: some View {
         NavigationStack {
-            Form {
+            GlassForm {
                 Section(ids.count == 1 ? w.name(ids[0]) : "\(ids.count) bodies") {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 46))], spacing: 12) {
                         ForEach(Self.colors, id: \.0) { c in Button { set { $0.look = Appearance(rgb: c.1, metal: c.2, rough: c.3, opacity: $0.look.opacity) } } label: { Circle().fill(Color(red: Double(c.1.x), green: Double(c.1.y), blue: Double(c.1.z))).frame(width: 40, height: 40).overlay(Circle().stroke(.gray.opacity(0.4))) }.buttonStyle(.plain).accessibilityLabel(c.0) }
@@ -230,7 +230,7 @@ struct LookView: View {
                         LabeledContent("Weight", value: kg >= 1000 ? String(format: "%.2f kg", kg / 1000) : String(format: "%.1f g", kg))
                     }
                 }
-            }.navigationTitle("Material and Color").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() } }
+            }.navigationTitle("Material and Color").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() }.keyboardShortcut(.cancelAction) }
         }
     }
 }
@@ -246,7 +246,7 @@ struct MeasureView: View {
     private func point(_ p: Vec3) -> String { "\(w.text(p.x, unit: false)), \(w.text(p.y, unit: false)), \(w.text(p.z, unit: false))" }
     var body: some View {
         NavigationStack {
-            List {
+            GlassList {
                 if w.selection.isEmpty { Text("Tap one or two faces, edges or corners in the model.").foregroundStyle(.secondary) }
                 if w.selection.count == 2, let a = part(w.selection[0]), let b = part(w.selection[1]) {
                     Section("Between") {
@@ -273,7 +273,7 @@ struct MeasureView: View {
                     } }
                 }
                 if w.visible.count > 1 { Overlaps(w: w) }
-            }.navigationTitle("Measure").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { w.selection = []; dismiss() } }
+            }.navigationTitle("Measure").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { w.selection = []; dismiss() }.keyboardShortcut(.cancelAction) }
         }
     }
     /// A face is described by its normal and an edge by its direction, a quarter turn apart.
@@ -325,7 +325,7 @@ struct SectionBar: View {
                 Slider(value: Binding(get: { min(r.upperBound, max(r.lowerBound, at)) }, set: { w.section = f.moved($0 - at) }), in: r)
                 Button { w.section = Frame(o: f.o, x: f.x, z: f.z * -1) } label: { Image(systemName: "arrow.left.arrow.right") }.accessibilityLabel("Show the other side")
                 Button { w.section = nil } label: { Image(systemName: "xmark") }.accessibilityLabel("Turn off")
-            }.padding(12).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14)).padding(.horizontal)
+            }.padding(12).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14)).padding(.horizontal)
         }
     }
 }
@@ -346,7 +346,7 @@ struct StressSetup: View {
     private var body_: String? { (held + pushed).first?.body ?? w.visible.first?.id }
     var body: some View {
         NavigationStack {
-            Form {
+            GlassForm {
                 Section {
                     pickRow("Held faces", $held); pickRow("Pushed faces", $pushed)
                 } footer: { Text("Select faces in the model behind this sheet, then tap Use Selection.") }
@@ -359,7 +359,7 @@ struct StressSetup: View {
                 }
                 if let e = wrong { Text(e).foregroundStyle(.red) }
                 Section { Button { run() } label: { HStack { Text("Run Study"); if busy { Spacer(); ProgressView() } } }.disabled(busy || held.isEmpty || pushed.isEmpty) } footer: { Text("This is an estimate for comparing ideas. Don't rely on it where someone could get hurt. Printed parts are weaker between layers.") }
-            }.navigationTitle("Stress Study").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() } }
+            }.navigationTitle("Stress Study").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() }.keyboardShortcut(.cancelAction) }
         }
     }
     private func pickRow(_ t: String, _ b: Binding<[Pick]>) -> some View {
@@ -397,7 +397,7 @@ struct StressLegend: View {
             HStack { Text("0"); Spacer(); Text("Yields at \(String(format: "%.0f", y)) MPa") }.font(.caption).foregroundStyle(.secondary)
             HStack { Text("Highest \(String(format: "%.3g", s.maxStress)) MPa"); Spacer(); Text("Moves \(String(format: "%.3g", s.maxShift)) mm"); Spacer(); Text("Safety \(safe > 99 ? "> 99" : String(format: "%.1f", safe))×") }.font(.footnote.monospacedDigit())
             Text("Bending is shown \(String(format: "%.0f", view.exaggerate)) times larger.").font(.caption2).foregroundStyle(.secondary)
-        }.padding(14).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)).padding(.horizontal)
+        }.padding(14).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16)).padding(.horizontal)
     }
 }
 
@@ -444,7 +444,7 @@ struct ExportView: View {
     private let kinds = [Kind(ext: "3mf", title: "3MF", about: "3D printing, with colors and names"), Kind(ext: "stl", title: "STL", about: "3D printing"), Kind(ext: "step", title: "STEP", about: "Exact solids for Fusion, SolidWorks, FreeCAD"), Kind(ext: "igs", title: "IGES", about: "Exact surfaces for older CAD"), Kind(ext: "obj", title: "OBJ", about: "Blender and other 3D apps"), Kind(ext: "usdz", title: "USDZ", about: "AR and Apple devices")]
     var body: some View {
         NavigationStack {
-            List {
+            GlassList {
                 Section { ForEach(kinds, id: \.ext) { k in Button { run(k.ext) { share = SharedURL(url: $0) } } label: { HStack { VStack(alignment: .leading) { Text(k.title).font(.headline); Text(k.about).font(.footnote).foregroundStyle(.secondary) }; Spacer(); Image(systemName: "square.and.arrow.up") } }.foregroundStyle(.primary) } }
                 if let e = whole {
                     Section("Size") { SizeRows(name: w.design.name, extent: e, unit: w.design.unit); Toggle("Add the size to the file name", isOn: $sizeInName) }
@@ -454,7 +454,7 @@ struct ExportView: View {
                 if let e = wrong { Text(e).foregroundStyle(.red) }
                 Section { Text("Visible bodies are exported in millimeters.").font(.footnote).foregroundStyle(.secondary) }
             }.disabled(busy || w.visible.isEmpty).overlay { if busy { ProgressView().controlSize(.large) } else if w.visible.isEmpty { ContentUnavailableView("Nothing to Export", systemImage: "cube.transparent", description: Text("Make a solid body first. Scans are exported from the Browser.")) } }
-            .navigationTitle("Export").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() } }
+            .navigationTitle("Export").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() }.keyboardShortcut(.cancelAction) }
             .sheet(item: $share) { ShareSheet(url: $0.url, subject: whole.map { "\(w.design.name), \($0.both(w.design.unit))" }) }.quickLookPreview($look)
         }
     }
@@ -503,7 +503,7 @@ struct DrawingView: View {
             VStack(spacing: 0) {
                 if let s = sheet { Canvas { c, z in c.withCGContext { Self.draw(s, $0, scale: z.width / s.size.x) } }.aspectRatio(s.size.x / s.size.y, contentMode: .fit).background(.white).border(.gray.opacity(0.4)).padding() }
                 else if let e = wrong { Text(e).foregroundStyle(.red).padding() } else { ProgressView("Drawing…").frame(maxHeight: 240).padding() }
-                Form {
+                GlassForm {
                     Picker("Paper", selection: $paper) { ForEach(DrawingSheet.Paper.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                     Picker("Views", selection: $angle) { ForEach(DrawingSheet.Angle.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                     Toggle("Hidden lines", isOn: $hidden)
@@ -514,7 +514,7 @@ struct DrawingView: View {
                         ShareLink(item: ExportFile(name: "\(n).svg", data: Data(s.svg().utf8)), preview: SharePreview("\(n).svg")) { Label("SVG", systemImage: "square.and.arrow.up") }
                     }
                 }
-            }.navigationTitle("Drawing").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() } }
+            }.navigationTitle("Drawing").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() }.keyboardShortcut(.cancelAction) }
             .task(id: Key(p: paper, a: angle, h: hidden)) {
                 sheet = nil; wrong = nil
                 let l = w.visible.map(\.shape), n = w.design.name, u = w.design.unit, p = paper, a = angle, h = hidden, d = Date().formatted(.iso8601.year().month().day())
@@ -548,7 +548,7 @@ struct MillingView: View {
     private func num(_ t: String, _ b: Binding<Double>, _ u: String) -> some View { HStack { Text(t); Spacer(); TextField(t, value: b, format: .number.precision(.fractionLength(0...3))).multilineTextAlignment(.trailing).keyboardType(.decimalPad).frame(maxWidth: 100); Text(u).foregroundStyle(.secondary).frame(minWidth: 52, alignment: .leading) } }
     var body: some View {
         NavigationStack {
-            Form {
+            GlassForm {
                 Section("Tool") { Picker("Shape", selection: $s.cutter) { Text("Flat").tag(Milling.Cutter.flat); Text("Ball").tag(Milling.Cutter.ball) }.pickerStyle(.segmented); num("Diameter", $s.diameter, "mm"); num("Speed", $s.rpm, "rpm"); num("Feed", $s.feed, "mm/min"); num("Plunge", $s.plunge, "mm/min") }
                 Section("Roughing") { Toggle("Clear material", isOn: $s.rough); num("Depth per pass", $s.stepDown, "mm"); num("Step over", $s.stepOver, "× tool"); num("Leave", $s.leave, "mm") }
                 Section("Finishing") { Toggle("Follow the surface", isOn: $s.finish); num("Line spacing", $s.finishStep, "mm") }
@@ -558,7 +558,7 @@ struct MillingView: View {
                     Button { run() } label: { HStack { Text("Make Toolpath"); if busy { Spacer(); ProgressView() } } }.disabled(busy)
                     if let t = w.toolpath { LabeledContent("Cutting time", value: "about \(max(1, Int(t.seconds / 60))) min"); let n = w.design.name; ShareLink(item: ExportFile(name: "\(n).nc", make: { Data(t.gcode(name: n).utf8) }), preview: SharePreview("\(n).nc")) { Label("G-code", systemImage: "square.and.arrow.up") } }
                 } footer: { Text("Cuts the first visible body from above, with zero at the center of the stock's top. It doesn't know your clamps, holder or tool length: check the file in a simulator and run it above the stock first.") }
-            }.navigationTitle("CNC Toolpath").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() } }
+            }.navigationTitle("CNC Toolpath").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() }.keyboardShortcut(.cancelAction) }
         }
     }
     private func run() {

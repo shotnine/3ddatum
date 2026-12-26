@@ -346,6 +346,28 @@ func example() {
     check(back.map { Builder().rebuild($0).errors.isEmpty } ?? false, "a saved bracket opens again")
 }
 
+/// Holding Axis or Angle while drawing.
+func locks() {
+    let a = DirectionLock.axis, g = DirectionLock.angle
+    check(a.apply(Vec2(10, 3)) == .init(dir: Vec2(1, 0), degrees: 0, length: 10), "nearly level becomes level")
+    check(a.apply(Vec2(-2, -9)) == .init(dir: Vec2(0, -1), degrees: -90, length: 9), "nearly upright goes straight down")
+    check(a.apply(Vec2(-7, -0.1))?.degrees == 180, "left is 180, not -180")
+    check(a.apply(Vec2(5, 1), base: Vec2(1, 1))?.dir == Vec2(1, 0), "the axis lock ignores the line it starts on")
+    let r = g.apply(Vec2(10, 9))!; near(r.degrees, 45, "45°"); near(r.dir.x, r.dir.y, "45° direction"); near(r.length, 19 / 2.0.squareRoot(), "length along 45°")
+    near(g.apply(.polar(0.5, 3))?.degrees, 30, "28.6° goes to 30°")
+    for i in -11...12 { let t = Double(i) * 15, q = g.apply(.polar((t + 6) * .pi / 180, 8)); near(q?.degrees, t, "step \(t)"); near(q?.dir.length, 1, "unit direction") }
+    let b = Vec2.polar(0.3), p = g.apply(.polar(0.3 + 1.5, 4), base: b)!; near(p.degrees, 90, "square to a slanted line"); near(dot(p.dir, b), 0, "really square", 1e-12)
+    check(g.apply(.zero) == nil, "no movement has no direction")
+    check(DirectionLock.square(Vec2(3, -8)) == Vec2(8, -8), "square keeps its quarter")
+    // The constraints a locked drawing leaves behind hold when sizes change.
+    let env = Evaluator(); var s = Sketch()
+    let q = s.addPoint(b * 20), l = s.add(.line(0, q)), e = s.addPoint(b * 20 + p.dir * 10), n = s.add(.line(q, e))
+    s.constrain(.perpendicular, curves: [l, n]); s.constrain(.distance, curves: [n], "35"); var o = SketchSolver.solve(&s, env)
+    check(o.solved && o.redundant == 0, "perpendicular solves"); near(dot(s.pos(q), s.pos(e) - s.pos(q)), 0, "still square", 1e-5)
+    var k = Sketch(); let w = k.addRectangle(Vec2(1, 1), Vec2(9, 9)); k.constrain(.equal, curves: [w[0], w[1]]); k.constrain(.distance, curves: [w[0]], "25"); o = SketchSolver.solve(&k, env)
+    check(o.solved && o.redundant == 0, "square solves"); near(k.measure(SketchConstraint(id: 0, kind: .distance, curves: [w[1]])), 25, "square stays square")
+}
+
 /// Outer sizes as they are shown, copied and put in file names.
 func sizes() {
     var q = Bench(); q.d = Example.bracket("Example"); q.r = q.b.rebuild(q.d)
@@ -380,7 +402,7 @@ func table() {
     check(p.share > 0.5, "table share \(p.share)")
 }
 
-let all: [(String, () -> Void)] = [("example", example), ("sizes", sizes), ("table", table), ("expressions", expressions), ("sketches", sketches), ("edits", sketchEdits), ("solids", solids), ("making", making), ("editing", editing), ("threads", threads), ("files", files), ("looking", looking), ("scanning", scanning), ("milling", milling), ("stress", stress)]
+let all: [(String, () -> Void)] = [("example", example), ("sizes", sizes), ("locks", locks), ("table", table), ("expressions", expressions), ("sketches", sketches), ("edits", sketchEdits), ("solids", solids), ("making", making), ("editing", editing), ("threads", threads), ("files", files), ("looking", looking), ("scanning", scanning), ("milling", milling), ("stress", stress)]
 let want = CommandLine.arguments.dropFirst()
 for (n, f) in all where want.isEmpty || want.contains(n) { let t = Date(); f(); print("\(n): \(Int(Date().timeIntervalSince(t) * 1000)) ms") }
 try? FileManager.default.removeItem(at: tmp)

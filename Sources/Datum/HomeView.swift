@@ -18,9 +18,9 @@ struct HomeView: View {
         NavigationStack {
             ScrollView {
                 HStack(spacing: 12) {
-                    big("New Design", "plus.square", .orange) { name = ""; naming = true }
+                    big("New Design", "plus.square", .orange) { name = ""; naming = true }.keyboardShortcut("n")
                     big("3D Scan", "viewfinder", .blue) { scanning = true }
-                    big("Import", "square.and.arrow.down", .green) { importing = true }
+                    big("Import", "square.and.arrow.down", .green) { importing = true }.keyboardShortcut("o")
                 }.padding([.horizontal, .top])
                 if store.entries.isEmpty {
                     ContentUnavailableView { Label("No Designs Yet", systemImage: "cube.transparent") } description: { Text("Start with a sketch, scan something, or open the example.") } actions: { Button("Open the Example") { example() }.buttonStyle(.bordered) }.padding(.top, 60)

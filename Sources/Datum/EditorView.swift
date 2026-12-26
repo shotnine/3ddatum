@@ -22,6 +22,8 @@ struct EditorView: View {
     @ObservedObject var w: Workspace
     @State private var sketch: SketchModel?
     @State private var sheet: Sheet?
+    @State private var tall = PresentationDetent.medium
+    @State private var away = false
     @State private var choosingPlane = false
     @State private var snapshot = SnapshotBox()
     @Environment(\.dismiss) private var dismiss
@@ -35,11 +37,11 @@ struct EditorView: View {
             if let m = sketch { SketchCanvas(m: m, camera: w.camera).ignoresSafeArea() }
             VStack(spacing: 0) {
                 TopBar(w: w, sketch: sketch, close: close, doneSketch: endSketch, sheet: $sheet)
-                if let m = sketch { SketchControls(m: m) }
+                if let m = sketch { SketchControls(m: m, away: $away) }
                 else {
                     HStack(alignment: .top) {
                         SizeChip(w: w) { sheet = .size }
-                        if w.working { ProgressView().padding(10).background(.regularMaterial, in: Circle()) }
+                        if w.working { ProgressView().padding(10).background(.ultraThinMaterial, in: Circle()) }
                         Spacer()
                         ViewCube(camera: w.camera, fit: { w.fit += 1 })
                     }.padding(.horizontal, 12).padding(.top, 6)
@@ -51,12 +53,16 @@ struct EditorView: View {
                     if w.editing != nil { FeaturePanel(w: w).frame(maxWidth: 520).transition(.move(edge: .bottom)) }
                     else if !choosingPlane {
                         if !w.selection.isEmpty { SelectionBar(w: w, startSketch: startSketch, sheet: $sheet) }
-                        TimelineBar(w: w)
-                        ToolBar(w: w, choosingPlane: $choosingPlane, sheet: $sheet)
+                        Tuck(away: $away) {
+                            TimelineBar(w: w)
+                            ToolBar(w: w, sketch: beginSketch, sheet: $sheet)
+                        }
                     }
                 }
             }
         }
+        .background { if sheet == nil, sketch?.prompt == nil { Shortcuts(list: keys) } }
+        .onChange(of: sheet) { _, s in if let s { tall = [.drawing, .browser, .parameters].contains(s) ? .large : .medium } }
         .animation(.snappy(duration: 0.2), value: w.editing?.id)
         .onChange(of: w.sketching) { _, id in if id == nil { sketch = nil; w.camera.locked = nil } else { openSketch() } }
         .onReceive(w.$state) { _ in DispatchQueue.main.async { openSketch() } }
@@ -75,7 +81,7 @@ struct EditorView: View {
                 case .settings: DesignSettings(w: w)
                 case .size: SizeView(w: w) { sheet = .export }
                 }
-            }.presentationDetents(s == .drawing || s == .browser || s == .parameters ? [.large] : [.medium, .large]).presentationBackgroundInteraction(.enabled(upThrough: .medium))
+            }.presentationDetents([.height(110), .medium, .large], selection: $tall).presentationBackground(.ultraThinMaterial).presentationDragIndicator(.visible).presentationBackgroundInteraction(.enabled(upThrough: .medium))
         }
         .alert("Something went wrong", isPresented: Binding(get: { w.problem != nil }, set: { if !$0 { w.problem = nil } })) { Button("OK") {} } message: { Text(w.problem ?? "") }
         .alert("3D Datum stopped while rebuilding this design", isPresented: $w.wasCrashed) { Button("OK") {} } message: { Text("The last step was left out so the design can open. Drag the timeline marker forward to try it again, or edit or delete that step.") }
@@ -83,11 +89,43 @@ struct EditorView: View {
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 
+    private var keys: [Shortcut] {
+        let c = w.camera
+        var l = [
+            Shortcut("Hide or Show Tools", "\\", .command) { withAnimation(.snappy(duration: 0.2)) { away.toggle() } },
+            Shortcut("Fit to View", "0", .command) { w.fit += 1 },
+            Shortcut("Top View", "1", .command) { c.look(yaw: -.pi / 2, pitch: .pi / 2) },
+            Shortcut("Front View", "2", .command) { c.look(yaw: -.pi / 2, pitch: 0) },
+            Shortcut("Right View", "3", .command) { c.look(yaw: 0, pitch: 0) },
+            Shortcut("Corner View", "4", .command) { c.look(yaw: -.pi / 4, pitch: 0.6) },
+        ]
+        if let m = sketch { return l + m.keys }
+        if choosingPlane { return l + [Shortcut("Cancel", .escape) { choosingPlane = false }] }
+        if w.editing != nil { return l + [Shortcut("Cancel Step", .escape) { w.finish(keep: false) }, Shortcut("Finish Step", .return) { if !w.working { w.finish(keep: true) } }] }
+        l += [
+            Shortcut("Undo", "z", .command) { w.undo() }, Shortcut("Redo", "z", [.command, .shift]) { w.redo() },
+            Shortcut("Clear Selection", .escape) { w.selection = [] },
+            Shortcut("Sketch", "s") { beginSketch() }, Shortcut("Extrude", "e") { New.extrude(w) }, Shortcut("Revolve", "r") { New.revolve(w) },
+            Shortcut("Measure", "i") { w.selection = []; sheet = .measure }, Shortcut("Size", "d") { sheet = .size },
+            Shortcut("Parameters", "p", .command) { sheet = .parameters }, Shortcut("Browser", "b", .command) { sheet = .browser }, Shortcut("Export", "e", .command) { sheet = .export },
+        ]
+        if !w.state.bodies.isEmpty {
+            l += [Shortcut("Hole", "h") { New.hole(w) }, Shortcut("Fillet", "f") { New.edges(w, round: true) }, Shortcut("Chamfer", "c") { New.edges(w, round: false) }, Shortcut("Move, Copy or Scale", "m") { New.move(w) }]
+        }
+        return l
+    }
+    /// A flat face or plane that is already selected needs no second tap.
+    private func beginSketch() {
+        let p = w.selection.count == 1 ? w.plane(w.selection[0]) : nil
+        w.selection = []
+        if let p { startSketch(p) } else { choosingPlane = true }
+    }
+
     private var planeChooser: some View {
         VStack(spacing: 10) {
             Text("Tap a flat face or a plane to sketch on").font(.headline)
             HStack { ForEach([("Top", PlaneRef.xy), ("Front", .xz), ("Right", .yz)], id: \.0) { n, p in Button(n) { choosingPlane = false; startSketch(p) }.buttonStyle(.borderedProminent) }; Button("Cancel") { choosingPlane = false }.buttonStyle(.bordered) }
-        }.padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)).padding()
+        }.padding().background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16)).padding()
     }
 
     private func close() {
@@ -105,7 +143,8 @@ struct EditorView: View {
             if let id = w.sketching, sketch == nil, !w.working, let e = w.errors[id], w.state.sketches[id] == nil { w.finishSketch(Sketch()); w.problem = e }
             return
         }
-        w.camera.locked = m.frame
+        let empty = m.s.curves.isEmpty
+        w.camera.locked = m.flat ? m.frame : nil
         var lo = Vec2(repeating: .infinity), hi = -lo
         for c in m.s.curves { for p in m.s.polyline(c) { lo = pointwiseMin(lo, p); hi = pointwiseMax(hi, p) } }
         if lo.x > hi.x {
@@ -116,7 +155,14 @@ struct EditorView: View {
                 if let f = p.first { lo = p.reduce(f, pointwiseMin); hi = p.reduce(f, pointwiseMax) }
             }
         }
-        w.camera.fit(m.frame.to3D(lo), m.frame.to3D(hi))
+        let box = (m.frame.to3D(lo), m.frame.to3D(hi))
+        if m.flat { w.camera.fit(box.0, box.1) }
+        else {
+            // The view stays as it is, unless an existing sketch is out of sight.
+            let z = w.camera.size, all = CGRect(origin: .zero, size: z)
+            let out = [box.0, box.1].contains { q in w.camera.project(q).map { !all.contains($0.0) } ?? true }
+            m.faceUp(out && !empty ? box : nil)
+        }
         sketch = m
     }
     private func endSketch() { guard let m = sketch else { return }; w.finishSketch(m.s) }
@@ -262,7 +308,7 @@ struct TopBar: View {
                 button("list.bullet.indent", "Browser") { sheet = .browser }
                 button("square.and.arrow.up", "Export") { sheet = .export }
             }
-        }.padding(.horizontal, 8).frame(height: 48).background(.bar)
+        }.padding(.horizontal, 8).frame(height: 48).background(.ultraThinMaterial)
     }
     private func button(_ i: String, _ t: String, _ f: @escaping () -> Void) -> some View { Button(action: f) { Image(systemName: i).font(.system(size: 18)).frame(width: 40, height: 40).contentShape(Rectangle()) }.accessibilityLabel(t) }
 }
@@ -278,6 +324,7 @@ struct SketchUndo: View {
 struct ViewCube: View {
     @ObservedObject var camera: Camera
     var fit: () -> Void
+    @State private var last = CGSize.zero
     private static let sides: [(String, Vec3, Double, Double)] = [("TOP", Vec3(0, 0, 1), -.pi / 2, .pi / 2), ("BOTTOM", Vec3(0, 0, -1), -.pi / 2, -.pi / 2), ("FRONT", Vec3(0, -1, 0), -.pi / 2, 0), ("BACK", Vec3(0, 1, 0), .pi / 2, 0), ("RIGHT", Vec3(1, 0, 0), 0, 0), ("LEFT", Vec3(-1, 0, 0), .pi, 0)]
     private func corners(_ n: Vec3) -> [CGPoint] {
         let u = abs(n.z) > 0.5 ? Vec3(1, 0, 0) : DatumCore.cross(Vec3(0, 0, 1), n), v = DatumCore.cross(n, u), a = camera.axes
@@ -302,24 +349,26 @@ struct ViewCube: View {
             .onTapGesture { p in
                 for s in shown.sorted(by: { DatumCore.dot($0.1, camera.axes.back) > DatumCore.dot($1.1, camera.axes.back) }) { var path = Path(); path.addLines(corners(s.1)); path.closeSubpath(); if path.contains(p) { camera.look(yaw: s.2, pitch: s.3); return } }
                 camera.look(yaw: -.pi / 4, pitch: 0.6)
-            }.accessibilityLabel("View cube")
+            }
+            .simultaneousGesture(DragGesture(minimumDistance: 6).onChanged { g in camera.stop(); camera.orbit(g.translation.width - last.width, g.translation.height - last.height); last = g.translation }.onEnded { _ in last = .zero })
+            .accessibilityLabel("View cube")
             HStack(spacing: 2) {
                 Button { camera.look(yaw: -.pi / 4, pitch: 0.6); fit() } label: { Image(systemName: "house").frame(width: 34, height: 34) }.accessibilityLabel("Home view")
                 Button { camera.perspective.toggle() } label: { Image(systemName: camera.perspective ? "cube.fill" : "cube").frame(width: 34, height: 34) }.accessibilityLabel("Perspective")
-            }.background(.regularMaterial, in: Capsule())
+            }.background(.ultraThinMaterial, in: Capsule())
         }
     }
 }
 
 struct ToolBar: View {
     @ObservedObject var w: Workspace
-    @Binding var choosingPlane: Bool
+    var sketch: () -> Void
     @Binding var sheet: EditorView.Sheet?
     private var hasBodies: Bool { !w.state.bodies.isEmpty }
     private var solidOp: SolidOp { hasBodies ? .join : .newBody }
     var body: some View {
         HStack(spacing: 0) {
-            tool("Sketch", "pencil.and.outline") { w.selection = []; choosingPlane = true }
+            tool("Sketch", "pencil.and.outline", sketch)
             tool("Extrude", "square.stack.3d.up") { New.extrude(w) }
             Menu {
                 Button("Revolve", systemImage: "arrow.triangle.2.circlepath") { New.revolve(w) }
@@ -360,7 +409,7 @@ struct ToolBar: View {
                 Button("CNC Toolpath", systemImage: "gearshape.2") { sheet = .milling }.disabled(!hasBodies)
                 Button("Design Settings", systemImage: "gear") { sheet = .settings }
             } label: { label("More", "ellipsis.circle") }
-        }.padding(.top, 6).background(.bar)
+        }.padding(.top, 6).background(.ultraThinMaterial)
     }
     private func label(_ t: String, _ i: String) -> some View { VStack(spacing: 3) { Image(systemName: i).font(.system(size: 21)).frame(height: 24); Text(t).font(.caption2) }.frame(maxWidth: .infinity).padding(.vertical, 4).contentShape(Rectangle()) }
     private func tool(_ t: String, _ i: String, _ f: @escaping () -> Void) -> some View { Button(action: f) { label(t, i) } }
@@ -426,7 +475,7 @@ struct SelectionBar: View {
     }
     private var bar: some View {
         VStack(spacing: 6) {
-            Text(summary).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.vertical, 4).background(.regularMaterial, in: Capsule())
+            Text(summary).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.vertical, 4).background(.ultraThinMaterial, in: Capsule())
             ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 6) { actions }.padding(.horizontal, 10) }
         }.padding(.bottom, 8)
     }
@@ -466,7 +515,7 @@ struct SelectionBar: View {
         chip("Clear", "xmark") { w.selection = [] }
     }
     private func chip(_ t: String, _ i: String, _ f: @escaping () -> Void) -> some View {
-        Button(action: f) { Label(t, systemImage: i).font(.subheadline.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 9).background(.regularMaterial, in: Capsule()) }.foregroundStyle(.primary)
+        Button(action: f) { Label(t, systemImage: i).font(.subheadline.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 9).background(.ultraThinMaterial, in: Capsule()) }.foregroundStyle(.primary)
     }
     private var summary: String {
         let n = w.selection.count, p = w.selection[0]
@@ -522,7 +571,7 @@ struct TimelineBar: View {
                         }
                         if m == f.count { marker }
                     }.padding(.horizontal, 10).padding(.vertical, 5)
-                }.background(.bar).onChange(of: f.count) { _, _ in withAnimation { r.scrollTo("marker", anchor: .trailing) } }
+                }.background(.ultraThinMaterial).onChange(of: f.count) { _, _ in withAnimation { r.scrollTo("marker", anchor: .trailing) } }
             }
             .alert("Rename Step", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
                 TextField("Name", text: $name)

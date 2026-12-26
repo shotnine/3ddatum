@@ -12,36 +12,56 @@ struct SketchCanvas: UIViewRepresentable {
 
 final class CanvasView: UIView, UIGestureRecognizerDelegate {
     let m: SketchModel
-    private var from: CGPoint?, far = false, twoFingers = false
+    private var from: CGPoint?, last = CGPoint.zero, far = false, twoFingers = false
+    /// What a held mouse button does instead of drawing.
+    private enum Steer { case turn, slide }
+    private var steer: Steer?
     init(_ m: SketchModel) {
         self.m = m
         super.init(frame: .zero)
         isOpaque = false; isMultipleTouchEnabled = true; contentMode = .redraw
-        let two = UIPanGestureRecognizer(target: self, action: #selector(pan)); two.minimumNumberOfTouches = 2; two.allowedScrollTypesMask = .all
+        let two = UIPanGestureRecognizer(target: self, action: #selector(pan)); two.minimumNumberOfTouches = 2; two.allowedScrollTypesMask = .continuous
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(zoom))
         for g in [two, pinch] as [UIGestureRecognizer] { g.delegate = self; g.cancelsTouchesInView = true; addGestureRecognizer(g) }
+        Mouse.wheel(self, #selector(wheel)); addGestureRecognizer(UIHoverGestureRecognizer(target: self, action: #selector(hover)))
     }
     required init?(coder: NSCoder) { fatalError() }
     func gestureRecognizer(_ a: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith b: UIGestureRecognizer) -> Bool { true }
     @objc private func pan(_ g: UIPanGestureRecognizer) { let t = g.translation(in: self); g.setTranslation(.zero, in: self); m.w.camera.pan(t.x, t.y) }
+    @objc private func wheel(_ g: UIPanGestureRecognizer) { Mouse.zoom(g, m.w.camera) }
+    @objc private func hover(_ g: UIHoverGestureRecognizer) { m.hover(g.state == .began || g.state == .changed ? m.paper(g.location(in: self)) : nil) }
     @objc private func zoom(_ g: UIPinchGestureRecognizer) { m.w.camera.zoom(g.scale, at: g.location(in: self)); g.scale = 1 }
 
     override func touchesBegan(_ t: Set<UITouch>, with e: UIEvent?) {
-        if (e?.allTouches?.count ?? 1) > 1 { if from != nil { m.cancelled(); from = nil }; twoFingers = true; return }
+        // Only touches on the paper count: the other hand may be holding a lock button.
+        if (e?.touches(for: self)?.count ?? 1) > 1 { if from != nil { m.cancelled(); from = nil }; twoFingers = true; return }
         guard let p = t.first?.location(in: self) else { return }
-        twoFingers = false; from = p; far = false
+        twoFingers = false; from = p; last = p; far = false
+        let b = e?.buttonMask ?? []
+        steer = b.contains(Mouse.middle) ? .slide : b.contains(.secondary) ? (m.flat ? .slide : .turn) : nil
+        if steer != nil { return }
+        m.keys(e?.modifierFlags ?? [])
         m.began(m.paper(p))
     }
     override func touchesMoved(_ t: Set<UITouch>, with e: UIEvent?) {
         guard let a = from, !twoFingers, let p = t.first?.location(in: self) else { return }
         if !far, hypot(p.x - a.x, p.y - a.y) < 9 { return }
-        far = true; m.moved(m.paper(p))
+        far = true
+        if steer != nil || m.turning {
+            m.w.camera.stop()
+            if steer == .slide { m.w.camera.pan(p.x - last.x, p.y - last.y) } else { m.w.camera.orbit(p.x - last.x, p.y - last.y) }
+            last = p; return
+        }
+        m.keys(e?.modifierFlags ?? [])
+        m.moved(m.paper(p))
     }
     override func touchesEnded(_ t: Set<UITouch>, with e: UIEvent?) {
-        guard from != nil, !twoFingers, let p = t.first?.location(in: self) else { from = nil; return }
-        from = nil; m.ended(m.paper(p), moved: far)
+        guard from != nil, !twoFingers, let p = t.first?.location(in: self) else { from = nil; steer = nil; return }
+        from = nil
+        if steer != nil { steer = nil; return }
+        m.ended(m.paper(p), moved: far)
     }
-    override func touchesCancelled(_ t: Set<UITouch>, with e: UIEvent?) { if from != nil { m.cancelled() }; from = nil }
+    override func touchesCancelled(_ t: Set<UITouch>, with e: UIEvent?) { if from != nil { m.cancelled() }; from = nil; steer = nil }
 
     override func draw(_ rect: CGRect) {
         guard let c = UIGraphicsGetCurrentContext() else { return }
@@ -53,7 +73,17 @@ final class CanvasView: UIView, UIGestureRecognizerDelegate {
         }
         // Grid and axes.
         let g = m.gridStep, a = m.paper(CGPoint(x: 0, y: bounds.height)), b = m.paper(CGPoint(x: bounds.width, y: 0))
-        if (b.x - a.x) / g < 400 {
+        if !m.flat {
+            // A patch of squared paper around the middle of the view, lying in the model.
+            if !m.edgeOn {
+                let mid = m.paper(CGPoint(x: bounds.midX, y: bounds.midY)), n = 35
+                let i0 = Int((mid.x / g).rounded()), j0 = Int((mid.y / g).rounded()), x0 = Double(i0 - n) * g, x1 = Double(i0 + n) * g, y0 = Double(j0 - n) * g, y1 = Double(j0 + n) * g
+                for i in (i0 - n)...(i0 + n) { let x = Double(i) * g; line([Vec2(x, y0), Vec2(x, y1)], .gray.withAlphaComponent(i % 5 == 0 ? 0.28 : 0.12), 0.5) }
+                for j in (j0 - n)...(j0 + n) { let y = Double(j) * g; line([Vec2(x0, y), Vec2(x1, y)], .gray.withAlphaComponent(j % 5 == 0 ? 0.28 : 0.12), 0.5) }
+                if y0 < 0, y1 > 0 { line([Vec2(x0, 0), Vec2(x1, 0)], .systemRed.withAlphaComponent(0.6), 1) }
+                if x0 < 0, x1 > 0 { line([Vec2(0, y0), Vec2(0, y1)], .systemGreen.withAlphaComponent(0.6), 1) }
+            }
+        } else if (b.x - a.x) / g < 400 {
             for (k, faint) in [(g, true), (g * 5, false)] {
                 c.setStrokeColor(UIColor.gray.withAlphaComponent(faint ? 0.12 : 0.28).cgColor); c.setLineWidth(0.5); c.setLineDash(phase: 0, lengths: [])
                 c.beginPath()
@@ -62,7 +92,7 @@ final class CanvasView: UIView, UIGestureRecognizerDelegate {
                 c.strokePath()
             }
         }
-        line([Vec2(a.x, 0), Vec2(b.x, 0)], .systemRed.withAlphaComponent(0.6), 1); line([Vec2(0, a.y), Vec2(0, b.y)], .systemGreen.withAlphaComponent(0.6), 1)
+        if m.flat { line([Vec2(a.x, 0), Vec2(b.x, 0)], .systemRed.withAlphaComponent(0.6), 1); line([Vec2(0, a.y), Vec2(0, b.y)], .systemGreen.withAlphaComponent(0.6), 1) }
 
         // Free curves are blue, fully defined ones take the label colour, impossible ones are red.
         for q in s.curves {
@@ -71,6 +101,10 @@ final class CanvasView: UIView, UIGestureRecognizerDelegate {
             line(s.polyline(q), color, on ? 4 : 2.2, dash: q.construction ? [7, 5] : [])
         }
         for t in s.texts { for seg in t.outline { line(Sketch.flatten(seg).map(t.placed), m.texts.contains(t.id) ? .systemOrange : .label, 1.6) } }
+        if let k = m.locked {
+            let d = k.result.dir, far = hypot(bounds.width, bounds.height) * m.w.camera.scale * 3
+            line([k.from - d * far, k.from + d * far], (abs(d.y) < 1e-9 ? UIColor.systemRed : abs(d.x) < 1e-9 ? .systemGreen : .systemOrange).withAlphaComponent(0.8), 1.2, dash: [6, 5])
+        }
         for l in m.ghost { line(l, .systemOrange, 2) }
         if m.taps.count > 1 && m.tool == .spline { line(m.taps.map(s.pos), .systemOrange, 1, dash: [3, 3]) }
         for p in s.points {
@@ -99,10 +133,10 @@ final class CanvasView: UIView, UIGestureRecognizerDelegate {
             case .point: c.stroke(CGRect(x: q.x - 9, y: q.y - 9, width: 18, height: 18))
             case .mid: c.beginPath(); c.addLines(between: [CGPoint(x: q.x, y: q.y - 11), CGPoint(x: q.x + 10, y: q.y + 7), CGPoint(x: q.x - 10, y: q.y + 7)]); c.closePath(); c.strokePath()
             case .onCurve: c.strokeEllipse(in: CGRect(x: q.x - 9, y: q.y - 9, width: 18, height: 18))
-            default: break
+            default: c.strokeEllipse(in: CGRect(x: q.x - 3, y: q.y - 3, width: 6, height: 6))
             }
             // The finger covers the end, so its size is written above.
-            if let l = m.ghost.first, l.count > 1, let s0 = l.first { text(m.w.text(m.tool == .line ? (p - s0).length : 0), CGPoint(x: q.x, y: q.y - 58), .systemOrange, box: true, hide: m.tool != .line) }
+            if let l = m.ghost.first, l.count > 1, let s0 = l.first { text(m.w.text(m.tool == .line ? (p - s0).length : 0) + (m.locked.map { $0.kind == .angle ? "  \(Int(abs($0.result.degrees)))°" : "" } ?? ""), CGPoint(x: q.x, y: q.y - 58), .systemOrange, box: true, hide: m.tool != .line) }
         }
     }
     static let marks: [SketchConstraint.Kind: String] = [.horizontal: "—", .vertical: "|", .parallel: "∥", .perpendicular: "⊥", .tangent: "⌒", .equal: "=", .midpoint: "△", .pointOn: "•", .concentric: "◎", .collinear: "⋯", .symmetric: "⋈"]
@@ -133,16 +167,28 @@ extension SketchConstraint.Kind {
 /// The controls around the canvas.
 struct SketchControls: View {
     @ObservedObject var m: SketchModel
+    @Binding var away: Bool
     @State private var importing = false
     var body: some View {
         VStack(spacing: 8) {
             Text(m.note ?? status).font(.footnote).multilineTextAlignment(.center).padding(.horizontal, 12).padding(.vertical, 6)
-                .background(.regularMaterial, in: Capsule()).foregroundStyle(m.note != nil || !m.report.solved ? .red : .secondary)
-            Spacer()
+                .background(.ultraThinMaterial, in: Capsule()).foregroundStyle(m.note != nil || !m.report.solved ? .red : .secondary)
+            HStack(alignment: .top) {
+                Spacer()
+                VStack(spacing: 6) {
+                    if !m.flat { ViewCube(camera: m.w.camera, fit: { m.w.fit += 1 }) }
+                    Button { m.flat.toggle() } label: { Label(m.flat ? "3D" : "Flat", systemImage: m.flat ? "rotate.3d" : "square").font(.subheadline.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 8).background(.ultraThinMaterial, in: Capsule()) }
+                        .foregroundStyle(.primary).accessibilityLabel(m.flat ? "Draw in the 3D view" : "Look straight at the sketch")
+                }
+            }.padding(.horizontal, 12)
+            Spacer(minLength: 0)
+            if [.select, .line, .rectangle, .centerRectangle, .polygon, .slot, .ellipse].contains(m.tool) {
+                HStack(spacing: 10) { HoldButton(m: m, kind: .axis); HoldButton(m: m, kind: .angle); Spacer() }.padding(.horizontal, 14)
+            }
             if m.tool == .spline, m.taps.count > 1 { Button("Finish Spline") { m.finishSpline(closed: false) }.buttonStyle(.borderedProminent) }
-            if m.tool == .polygon { Stepper("\(m.sides) sides", value: $m.sides, in: 3...64).fixedSize().padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10)) }
+            if m.tool == .polygon { Stepper("\(m.sides) sides", value: $m.sides, in: 3...64).fixedSize().padding(8).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10)) }
             if !m.points.isEmpty || !m.curves.isEmpty || !m.texts.isEmpty { selectionBar }
-            toolBar
+            Tuck(away: $away) { toolBar }
         }
         .padding(.vertical, 8)
         .sheet(item: $m.prompt) { SketchPrompt(m: m, prompt: $0).presentationDetents([.height(300), .medium]) }
@@ -166,7 +212,7 @@ struct SketchControls: View {
         }
     }
     private func chip(_ t: String, _ i: String, _ c: Color = .primary, _ f: @escaping () -> Void) -> some View {
-        Button(action: f) { Label(t, systemImage: i).font(.subheadline.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 9).background(.regularMaterial, in: Capsule()) }.foregroundStyle(c)
+        Button(action: f) { Label(t, systemImage: i).font(.subheadline.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 9).background(.ultraThinMaterial, in: Capsule()) }.foregroundStyle(c)
     }
     private var toolBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -182,7 +228,7 @@ struct SketchControls: View {
                 Toggle(isOn: $m.snapToGrid) { Label("Grid", systemImage: "grid").labelStyle(.iconOnly) }.toggleStyle(.button).accessibilityLabel("Snap to grid")
                 Button { importing = true } label: { Image(systemName: "square.and.arrow.down").padding(8) }.accessibilityLabel("Import DXF")
             }.padding(.horizontal, 8)
-        }.padding(.vertical, 4).background(.regularMaterial)
+        }.padding(.vertical, 4).background(.ultraThinMaterial)
     }
 }
 

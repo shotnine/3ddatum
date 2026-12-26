@@ -145,8 +145,9 @@ final class ViewportView: UIView, UIGestureRecognizerDelegate {
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(zoom))
         let twice = UITapGestureRecognizer(target: self, action: #selector(fitAll)); twice.numberOfTapsRequired = 2; twice.numberOfTouchesRequired = 1
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
-        // Trackpads and mice on iPad: scroll pans.
-        two.allowedScrollTypesMask = .all
+        // Trackpad scrolling moves the view, a mouse wheel zooms.
+        Mouse.wheel(self, #selector(wheel))
+        two.allowedScrollTypesMask = .continuous
         for g in [one, two, pinch, twice, tap] as [UIGestureRecognizer] { g.delegate = self; addGestureRecognizer(g) }
         isAccessibilityElement = true; accessibilityLabel = "3D view"
     }
@@ -160,7 +161,11 @@ final class ViewportView: UIView, UIGestureRecognizerDelegate {
         w.camera.size = bounds.size
         moveCamera()
     }
-    @objc private func orbit(_ g: UIPanGestureRecognizer) { let t = g.translation(in: self); g.setTranslation(.zero, in: self); w.camera.stop(); if w.camera.locked == nil { w.camera.orbit(t.x, t.y) } }
+    @objc private func orbit(_ g: UIPanGestureRecognizer) { let t = g.translation(in: self); g.setTranslation(.zero, in: self); w.camera.stop()
+        // The middle button or Shift moves the view; any other drag turns it.
+        if g.buttonMask.contains(Mouse.middle) || g.modifierFlags.contains(.shift) { w.camera.pan(t.x, t.y) } else if w.camera.locked == nil { w.camera.orbit(t.x, t.y) }
+    }
+    @objc private func wheel(_ g: UIPanGestureRecognizer) { Mouse.zoom(g, w.camera) }
     @objc private func pan(_ g: UIPanGestureRecognizer) { let t = g.translation(in: self); g.setTranslation(.zero, in: self); w.camera.stop(); w.camera.pan(t.x, t.y) }
     @objc private func zoom(_ g: UIPinchGestureRecognizer) { w.camera.stop(); w.camera.zoom(g.scale, at: g.location(in: self)); g.scale = 1 }
     @objc private func tapped(_ g: UITapGestureRecognizer) { onTap?(g.location(in: self)) }
@@ -361,7 +366,7 @@ final class ViewportView: UIView, UIGestureRecognizerDelegate {
         for (_, f) in w.state.planes where w.sketching == nil { stroke(square(f, full: true), ln, close: true) }
         if showOrigin || (w.bodies.isEmpty && w.design.meshes.isEmpty && w.sketching == nil && w.state.sketches.isEmpty) { for f in [Frame.xy, .xz, .yz] { stroke(square(f, full: false), ln, close: true) } }
         // Ground grid.
-        if cam.locked == nil {
+        if cam.locked == nil, w.sketching == nil {
             let step = pow(10, (log10(cam.scale * 60)).rounded(.up)), n = 10
             for i in -n...n { let v = Double(i) * step, e = Double(n) * step; stroke([Vec3(v, -e, 0), Vec3(v, e, 0)], gr); stroke([Vec3(-e, v, 0), Vec3(e, v, 0)], gr) }
         }

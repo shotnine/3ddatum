@@ -15,5 +15,6 @@ git add altstore/source.json
 git commit -q -m "AltStore source: $ver"
 git push -q
 # Refresh the combined "shotnine" source (github.com/shotnine/altstore) right away.
+# (Datum joins the combined source through merge.py there.)
 gh workflow run merge.yml -R shotnine/altstore || echo "Combined source will update within the hour."
 echo "Released $ver. Source: https://raw.githubusercontent.com/shotnine/datum/main/altstore/source.json"

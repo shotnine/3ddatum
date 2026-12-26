@@ -1,0 +1,13 @@
+.build/
+xtool/
+kernel/occt/
+kernel/build-*/
+kernel/ios/
+kernel/linux/
+.bsp/
+Dev/.build/
+kernel/*.log
+*.ipa
+notes.md
+.swiftpm/
+__pycache__/

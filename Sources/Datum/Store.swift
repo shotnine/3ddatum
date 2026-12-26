@@ -3,7 +3,9 @@ import SwiftUI
 
 /// Designs live in Documents/Designs/<name>.datum folders, so they show up in the Files app.
 @MainActor final class Store: ObservableObject {
-    struct Entry: Identifiable, Hashable { var url: URL; var name: String; var date: Date; var id: URL { url } }
+    struct Entry: Identifiable, Hashable { var url: URL; var name: String; var date: Date; var size: Size?; var id: URL { url } }
+    struct Size: Codable, Hashable { var extent: Extent; var unit: LengthUnit }
+    static let sizeFile = "size.json"
     @Published var entries: [Entry] = []
     @Published var incoming: URL?
     @Published var problem: String?
@@ -16,7 +18,7 @@ import SwiftUI
         let l = (try? FileManager.default.contentsOfDirectory(at: Self.root, includingPropertiesForKeys: nil)) ?? []
         entries = l.filter { $0.pathExtension == "datum" }.map { u in
             let d = (try? u.appendingPathComponent("design.json").resourceValues(forKeys: Set(keys)))?.contentModificationDate ?? .distantPast
-            return Entry(url: u, name: u.deletingPathExtension().lastPathComponent, date: d)
+            return Entry(url: u, name: u.deletingPathExtension().lastPathComponent, date: d, size: (try? Data(contentsOf: u.appendingPathComponent(Self.sizeFile))).flatMap { try? JSONDecoder().decode(Size.self, from: $0) })
         }.sorted { $0.date > $1.date }
     }
     static func clean(_ n: String) -> String {

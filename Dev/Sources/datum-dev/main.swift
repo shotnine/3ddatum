@@ -346,6 +346,25 @@ func example() {
     check(back.map { Builder().rebuild($0).errors.isEmpty } ?? false, "a saved bracket opens again")
 }
 
+/// Outer sizes as they are shown, copied and put in file names.
+func sizes() {
+    var q = Bench(); q.d = Example.bracket("Example"); q.r = q.b.rebuild(q.d)
+    let s = q.r.state.bodies[0].shape, b = s.bounds!, e = Extent(lo: b.0, hi: b.1)
+    check(e.both(.mm) == "60 × 40 × 50 mm (2.36 × 1.57 × 1.97 in)", "bracket size: \(e.both(.mm))")
+    check(e.both(.ft) == "2.36 × 1.57 × 1.97 in (60 × 40 × 50 mm)", "inches first: \(e.both(.ft))")
+    check(e.note("Bracket", .cm) == "Bracket: 60 × 40 × 50 mm (2.36 × 1.57 × 1.97 in), width × depth × height", "size note")
+    check(e.tag(.mm) == "60x40x50mm" && e.tag(.inch) == "2.36x1.57x1.97in", "size in file names")
+    let m = Extent(try! s.triMesh(linear: 0.01))!
+    check((m.size - e.size).length < 0.05, "the exported mesh has the size shown")
+    let round = try! Shape.cylinder(10, 10, 5, tag: "c"), r = round.bounds!, c = Extent(lo: r.0, hi: r.1)
+    check(c.text(inches: false) == "20 × 20 × 5 mm", "round parts have a tight size: \(c.text(inches: false))")
+    check(Extent.around([e, Extent(lo: Vec3(100, 0, 0), hi: Vec3(130, 1, 1))])?.text(inches: false) == "160 × 40 × 50 mm", "two bodies together")
+    check(Extent.around([]) == nil && Extent(TriMesh()) == nil, "nothing has no size")
+    check([0, 0.04, 9.999, 100, 1234.56].map { Extent.number($0, inches: false) } == ["0", "0.04", "10", "100", "1234.6"], "millimetre rounding")
+    check([25.4, 12.7, 1].map { Extent.number($0, inches: true) } == ["1", "0.5", "0.039"], "inch rounding")
+    check((try? JSONDecoder().decode(Extent.self, from: JSONEncoder().encode(e))) == e, "size saves and loads")
+}
+
 /// A ball on a tilted table: the table is found, removed, and the ball stands upright.
 func table() {
     let ball = try! Shape.box(Vec3(40, 30, 50), tag: "b").triMesh(linear: 0.5), size: Float = 100
@@ -361,7 +380,7 @@ func table() {
     check(p.share > 0.5, "table share \(p.share)")
 }
 
-let all: [(String, () -> Void)] = [("example", example), ("table", table), ("expressions", expressions), ("sketches", sketches), ("edits", sketchEdits), ("solids", solids), ("making", making), ("editing", editing), ("threads", threads), ("files", files), ("looking", looking), ("scanning", scanning), ("milling", milling), ("stress", stress)]
+let all: [(String, () -> Void)] = [("example", example), ("sizes", sizes), ("table", table), ("expressions", expressions), ("sketches", sketches), ("edits", sketchEdits), ("solids", solids), ("making", making), ("editing", editing), ("threads", threads), ("files", files), ("looking", looking), ("scanning", scanning), ("milling", milling), ("stress", stress)]
 let want = CommandLine.arguments.dropFirst()
 for (n, f) in all where want.isEmpty || want.contains(n) { let t = Date(); f(); print("\(n): \(Int(Date().timeIntervalSince(t) * 1000)) ms") }
 try? FileManager.default.removeItem(at: tmp)

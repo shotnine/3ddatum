@@ -26,7 +26,7 @@ struct EditorView: View {
     @State private var snapshot = SnapshotBox()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var width
-    enum Sheet: String, Identifiable { case browser, parameters, export, drawing, milling, stress, measure, section, bodyLook, settings; var id: String { rawValue } }
+    enum Sheet: String, Identifiable { case browser, parameters, export, drawing, milling, stress, measure, section, bodyLook, settings, size; var id: String { rawValue } }
 
     var body: some View {
         ZStack {
@@ -38,6 +38,7 @@ struct EditorView: View {
                 if let m = sketch { SketchControls(m: m) }
                 else {
                     HStack(alignment: .top) {
+                        SizeChip(w: w) { sheet = .size }
                         if w.working { ProgressView().padding(10).background(.regularMaterial, in: Circle()) }
                         Spacer()
                         ViewCube(camera: w.camera, fit: { w.fit += 1 })
@@ -72,6 +73,7 @@ struct EditorView: View {
                 case .section: SectionSetup(w: w)
                 case .bodyLook: LookView(w: w)
                 case .settings: DesignSettings(w: w)
+                case .size: SizeView(w: w) { sheet = .export }
                 }
             }.presentationDetents(s == .drawing || s == .browser || s == .parameters ? [.large] : [.medium, .large]).presentationBackgroundInteraction(.enabled(upThrough: .medium))
         }

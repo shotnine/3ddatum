@@ -29,6 +29,7 @@ struct HomeView: View {
                     ForEach(store.entries) { e in
                         Button { open = SharedURL(url: e.url) } label: { card(e) }.buttonStyle(.plain)
                             .contextMenu {
+                                if let s = e.size { Button("Copy Size", systemImage: "ruler") { UIPasteboard.general.string = s.extent.note(e.name, s.unit) } }
                                 Button("Rename", systemImage: "pencil") { name = e.name; renaming = e }; Button("Duplicate", systemImage: "plus.square.on.square") { store.duplicate(e) }
                                 Button("Delete", systemImage: "trash", role: .destructive) { deleting = e }
                             }
@@ -48,6 +49,7 @@ struct HomeView: View {
         .alert("Rename Design", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) { TextField("Name", text: $name); Button("Cancel", role: .cancel) {}; Button("Rename") { if let e = renaming { store.rename(e, to: name) } } }
         .confirmationDialog("Delete “\(deleting?.name ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) { Button("Delete", role: .destructive) { if let e = deleting { store.delete(e) } } } message: { Text("It stays in Recently Deleted for 30 days.") }
         .alert("Something went wrong", isPresented: Binding(get: { store.problem != nil }, set: { if !$0 { store.problem = nil } })) { Button("OK") {} } message: { Text(store.problem ?? "") }
+        .onReceive(NotificationCenter.default.publisher(for: Workspace.sizeChanged)) { _ in store.refresh() }
         .onChange(of: store.incoming) { _, u in if let u { store.incoming = nil; bring(u) } }
     }
     static let types: [UTType] = ["step", "stp", "igs", "iges", "brep", "stl", "obj", "ply", "usdz", "dxf"].compactMap { UTType(filenameExtension: $0) } + [.data]
@@ -57,7 +59,9 @@ struct HomeView: View {
     private func card(_ e: Store.Entry) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             ZStack { RoundedRectangle(cornerRadius: 14).fill(Color(.secondarySystemBackground)); if let i = UIImage(contentsOfFile: e.url.appendingPathComponent("thumb.jpg").path) { Image(uiImage: i).resizable().scaledToFill() } else { Image(systemName: "cube").font(.largeTitle).foregroundStyle(.tertiary) } }.frame(height: 130).clipShape(RoundedRectangle(cornerRadius: 14))
-            Text(e.name).font(.subheadline.weight(.medium)).lineLimit(1); Text(e.date, format: .relative(presentation: .named)).font(.caption).foregroundStyle(.secondary)
+            Text(e.name).font(.subheadline.weight(.medium)).lineLimit(1)
+            if let s = e.size { Text(s.extent.text(inches: Extent.usesInches(s.unit))).font(.caption.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7) }
+            Text(e.date, format: .relative(presentation: .named)).font(.caption).foregroundStyle(.secondary)
         }.contentShape(Rectangle())
     }
     private func make(_ n: String, _ f: (inout Design, URL) throws -> Void = { _, _ in }) { do { open = SharedURL(url: try store.create(n, fill: f)) } catch { store.problem = error.localizedDescription } }

@@ -22,6 +22,8 @@ Draw a sketch, give it sizes, turn it into a solid, and change any earlier step 
 
 Then remove the table, close holes, smooth, simplify, set the true size, and make a solid body.
 
+**Size at a glance.** The outer size is always on screen in mm and inches, and under each design on the home screen. Copy it with one tap for a print request.
+
 **Check.** Measure, weigh, cut the view open, find overlapping bodies, and estimate stress on a part.
 
 **Make.** Dimensioned drawings (PDF, DXF, SVG), 3-axis G-code, AR preview.

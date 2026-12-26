@@ -77,7 +77,7 @@ struct MeshView: View {
             if let m = mesh {
                 let b = m.bounds, d = b.1 - b.0
                 Section {
-                    LabeledContent("Size", value: "\(w.text(Double(d.x), unit: false)) × \(w.text(Double(d.y), unit: false)) × \(w.text(Double(d.z)))")
+                    if let e = Extent(m) { SizeRows(name: item?.name ?? "Scan", extent: e, unit: w.design.unit) }
                     LabeledContent("Triangles", value: "\(m.triangleCount)")
                     if let t = message { Text(t).font(.footnote).foregroundStyle(.orange) }
                 }
@@ -417,7 +417,19 @@ struct ExportFile: Transferable, Sendable {
     }
 }
 struct SharedURL: Identifiable { var url: URL; var id: URL { url } }
-struct ShareSheet: UIViewControllerRepresentable { let url: URL; func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: [url], applicationActivities: nil) }; func updateUIViewController(_ v: UIActivityViewController, context: Context) {} }
+struct ShareSheet: UIViewControllerRepresentable {
+    let url: URL; var subject: String?
+    /// Shares the file as usual, and gives mail a subject with the size in it.
+    final class Item: NSObject, UIActivityItemSource {
+        let url: URL, subject: String
+        init(_ u: URL, _ s: String) { url = u; subject = s }
+        func activityViewControllerPlaceholderItem(_ c: UIActivityViewController) -> Any { url }
+        func activityViewController(_ c: UIActivityViewController, itemForActivityType t: UIActivity.ActivityType?) -> Any? { url }
+        func activityViewController(_ c: UIActivityViewController, subjectForActivityType t: UIActivity.ActivityType?) -> String { subject }
+    }
+    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: [subject.map { Item(url, $0) as Any } ?? url], applicationActivities: nil) }
+    func updateUIViewController(_ v: UIActivityViewController, context: Context) {}
+}
 
 struct ExportView: View {
     @ObservedObject var w: Workspace
@@ -427,23 +439,30 @@ struct ExportView: View {
     @State private var share: SharedURL?
     @State private var look: URL?
     @State private var quality = 0.05
+    @AppStorage("sizeInName") private var sizeInName = false
     private struct Kind { var ext: String, title: String, about: String }
     private let kinds = [Kind(ext: "3mf", title: "3MF", about: "3D printing, with colors and names"), Kind(ext: "stl", title: "STL", about: "3D printing"), Kind(ext: "step", title: "STEP", about: "Exact solids for Fusion, SolidWorks, FreeCAD"), Kind(ext: "igs", title: "IGES", about: "Exact surfaces for older CAD"), Kind(ext: "obj", title: "OBJ", about: "Blender and other 3D apps"), Kind(ext: "usdz", title: "USDZ", about: "AR and Apple devices")]
     var body: some View {
         NavigationStack {
             List {
                 Section { ForEach(kinds, id: \.ext) { k in Button { run(k.ext) { share = SharedURL(url: $0) } } label: { HStack { VStack(alignment: .leading) { Text(k.title).font(.headline); Text(k.about).font(.footnote).foregroundStyle(.secondary) }; Spacer(); Image(systemName: "square.and.arrow.up") } }.foregroundStyle(.primary) } }
+                if let e = whole {
+                    Section("Size") { SizeRows(name: w.design.name, extent: e, unit: w.design.unit); Toggle("Add the size to the file name", isOn: $sizeInName) }
+                }
                 Picker("Mesh detail", selection: $quality) { Text("Draft").tag(0.2); Text("Normal").tag(0.05); Text("Fine").tag(0.01) }.pickerStyle(.segmented)
                 Section { Button("See It in Your Room", systemImage: "arkit") { run("usdz") { look = $0 } } }
                 if let e = wrong { Text(e).foregroundStyle(.red) }
                 Section { Text("Visible bodies are exported in millimeters.").font(.footnote).foregroundStyle(.secondary) }
             }.disabled(busy || w.visible.isEmpty).overlay { if busy { ProgressView().controlSize(.large) } else if w.visible.isEmpty { ContentUnavailableView("Nothing to Export", systemImage: "cube.transparent", description: Text("Make a solid body first. Scans are exported from the Browser.")) } }
             .navigationTitle("Export").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() } }
-            .sheet(item: $share) { ShareSheet(url: $0.url) }.quickLookPreview($look)
+            .sheet(item: $share) { ShareSheet(url: $0.url, subject: whole.map { "\(w.design.name), \($0.both(w.design.unit))" }) }.quickLookPreview($look)
         }
     }
+    /// Only bodies are exported here, so scans don't count.
+    private var whole: Extent? { Extent.around(w.pieces.filter { $0.scan == nil }.map(\.extent)) }
     private func run(_ ext: String, _ done: @escaping (URL) -> Void) {
-        let l = w.visible.map { (shape: $0.shape, name: w.name($0.id), rgb: w.style($0.id).look.rgb) }, q = quality, n = w.design.name
+        let l = w.visible.map { (shape: $0.shape, name: w.name($0.id), rgb: w.style($0.id).look.rgb) }, q = quality, e = whole, unit = w.design.unit
+        let n = w.design.name + (sizeInName ? e.map { " \($0.tag(unit))" } ?? "" : "")
         busy = true; wrong = nil
         Task {
             do {

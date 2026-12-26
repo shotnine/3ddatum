@@ -15,6 +15,8 @@ struct BodyView: Identifiable, @unchecked Sendable {
     var display: Shape.Display
     var lo: SIMD3<Float>, hi: SIMD3<Float>
 }
+/// A visible body or scan and its outer size.
+struct Piece: Identifiable { var id: String; var name: String; var extent: Extent; var scan: UUID? }
 struct RegionView: @unchecked Sendable { var sketch: UUID; var index: Int; var display: Shape.Display }
 
 /// One open design: its timeline, the solids it makes, the selection and the tool in use.
@@ -185,6 +187,37 @@ struct RegionView: @unchecked Sendable { var sketch: UUID; var index: Int; var d
     func restyle(_ body: String, _ f: (inout BodyStyle) -> Void) { change { d in var s = d.styles[body] ?? BodyStyle(); f(&s); d.styles[body] = s } }
     var visible: [Body] { state.bodies.filter { !style($0.id).hidden } }
 
+    // MARK: Sizes
+
+    private var scanSizes: [UUID: Extent] = [:]
+    /// Everything visible, with its size.
+    var pieces: [Piece] {
+        let solids = bodies.filter { !style($0.id).hidden && $0.lo != $0.hi }.map { Piece(id: $0.id, name: name($0.id), extent: Extent(lo: Finger.f($0.lo), hi: Finger.f($0.hi))) }
+        let scans = design.meshes.filter { !$0.hidden }.compactMap { m -> Piece? in
+            if scanSizes[m.id] == nil, let q = meshes[m.id] { scanSizes[m.id] = Extent(m.transform == .identity ? q : q.applying(m.transform)) }
+            return scanSizes[m.id].map { Piece(id: m.id.uuidString, name: m.name, extent: $0, scan: m.id) }
+        }
+        return solids + scans
+    }
+    /// The bodies something is selected on, or else everything visible.
+    var focus: (name: String, extent: Extent)? {
+        let all = pieces, on = Set(selection.map(\.body)), some = all.filter { on.contains($0.id) }, l = some.isEmpty ? all : some
+        guard let e = Extent.around(l.map(\.extent)) else { return nil }
+        return (l.count == 1 && all.count > 1 ? l[0].name : l.count < all.count ? "\(l.count) bodies" : design.name, e)
+    }
+    static let sizeChanged = Notification.Name("datum.size")
+    /// Keeps the size next to the design, so the home screen can show it without rebuilding.
+    private func noteSize() {
+        guard editing == nil, sketching == nil, !pending, design.meshes.allSatisfy({ $0.hidden || meshes[$0.id] != nil }) else { return }
+        let u = url.appendingPathComponent(Store.sizeFile), old = try? Data(contentsOf: u)
+        if let e = Extent.around(pieces.map(\.extent)) {
+            let k = JSONEncoder(); k.outputFormatting = .sortedKeys
+            guard let d = try? k.encode(Store.Size(extent: e, unit: design.unit)), d != old else { return }
+            try? d.write(to: u, options: .atomic)
+        } else if old != nil { try? FileManager.default.removeItem(at: u) } else { return }
+        NotificationCenter.default.post(name: Self.sizeChanged, object: nil)
+    }
+
     // MARK: Rebuilding
 
     func rebuild(fitting: Bool = false) {
@@ -216,7 +249,7 @@ struct RegionView: @unchecked Sendable { var sketch: UUID; var index: Int; var d
                 if self.stress != nil, !v.contains(where: { $0.id == self.stress!.body }) { self.stress = nil }
                 if self.editing != nil { self.highlight() }
                 if fitting { self.fit += 1 }
-                if self.pending { self.pending = false; self.rebuild() } else { self.working = false }
+                if self.pending { self.pending = false; self.rebuild() } else { self.working = false; self.noteSize() }
             } }
         }
     }
@@ -244,7 +277,7 @@ struct RegionView: @unchecked Sendable { var sketch: UUID; var index: Int; var d
         for m in want {
             Task.detached(priority: .userInitiated) {
                 let r = Swift.Result { try TriMesh.read(dir.appendingPathComponent(m.file)) }
-                await MainActor.run { switch r { case .success(let q): self.meshes[m.id] = q; if self.bodies.isEmpty { self.fit += 1 }; case .failure(let e): self.problem = "\(m.name): \(e.localizedDescription)" } }
+                await MainActor.run { switch r { case .success(let q): self.meshes[m.id] = q; if self.bodies.isEmpty { self.fit += 1 }; if !self.running { self.noteSize() }; case .failure(let e): self.problem = "\(m.name): \(e.localizedDescription)" } }
             }
         }
     }

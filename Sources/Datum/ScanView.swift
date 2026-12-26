@@ -1,6 +1,5 @@
 import ARKit
 import DatumCore
-import ModelIO
 import RealityKit
 import _RealityKit_SwiftUI
 import SceneKit
@@ -174,17 +173,6 @@ final class DepthScanner: NSObject, ObservableObject, ARSessionDelegate, @unchec
     }
 }
 
-extension TriMesh {
-    /// ARKit works in metres with +Y up; designs use millimetres with +Z up, standing on the ground plane.
-    func uprightMillimetres() -> TriMesh {
-        var m = self
-        m.positions = positions.map { SIMD3($0.x, -$0.z, $0.y) * 1000 }
-        let (a, b) = m.bounds, o = SIMD3((a.x + b.x) / 2, (a.y + b.y) / 2, a.z)
-        m.positions = m.positions.map { $0 - o }
-        return m
-    }
-}
-
 struct DepthScanView: View {
     @StateObject private var s: DepthScanner
     var done: (TriMesh) -> Void
@@ -319,45 +307,5 @@ struct ObjectScanControls: View {
         case .finishing: return "Saving the photos…"
         default: return ""
         }
-    }
-}
-
-extension TriMesh {
-    /// Reads USDZ and other Model I/O files, turning textures into point colours. Keeps the file's own units.
-    static func usd(_ u: URL) throws -> TriMesh {
-        let a = MDLAsset(url: u)
-        a.loadTextures()
-        var out = TriMesh()
-        for case let m as MDLMesh in a.childObjects(of: MDLMesh.self) {
-            let t = MDLTransform.globalTransform(with: m, atTime: 0)
-            guard let p = m.vertexAttributeData(forAttributeNamed: MDLVertexAttributePosition, as: .float3) else { continue }
-            let uv = m.vertexAttributeData(forAttributeNamed: MDLVertexAttributeTextureCoordinate, as: .float2)
-            var q = TriMesh()
-            for i in 0..<m.vertexCount { let v = (p.dataStart + i * p.stride).assumingMemoryBound(to: Float.self), w = t * SIMD4(v[0], v[1], v[2], 1); q.positions.append(SIMD3(w.x, w.y, w.z)) }
-            var colors = [SIMD3<UInt8>](repeating: SIMD3(184, 160, 128), count: m.vertexCount), colored = false
-            for case let s as MDLSubmesh in m.submeshes ?? [] {
-                let b = s.indexBuffer(asIndexType: .uInt32), map = b.map(), ix = map.bytes.assumingMemoryBound(to: UInt32.self), n = s.indexCount
-                switch s.geometryType {
-                case .triangles: for i in 0..<(n / 3 * 3) { q.triangles.append(ix[i]) }
-                case .quads: for i in stride(from: 0, to: n - 3, by: 4) { q.triangles += [ix[i], ix[i + 1], ix[i + 2], ix[i], ix[i + 2], ix[i + 3]] }
-                default: continue
-                }
-                guard let uv, let tex = s.material?.property(with: .baseColor)?.textureSamplerValue?.texture, let d = tex.texelDataWithBottomLeftOrigin(), tex.channelEncoding == .uInt8 else { continue }
-                let w = Int(tex.dimensions.x), h = Int(tex.dimensions.y), c = Int(tex.channelCount), row = tex.rowStride
-                guard c >= 3, w > 0, h > 0 else { continue }
-                colored = true
-                d.withUnsafeBytes { px in for i in 0..<n {
-                    let v = Int(ix[i]), f = (uv.dataStart + v * uv.stride).assumingMemoryBound(to: Float.self)
-                    guard f[0].isFinite, f[1].isFinite else { continue }
-                    let x = min(w - 1, max(0, Int((f[0] - floor(f[0])) * Float(w)))), y = min(h - 1, max(0, Int((f[1] - floor(f[1])) * Float(h)))), o = y * row + x * c
-                    if o + 2 < px.count { colors[v] = SIMD3(px[o], px[o + 1], px[o + 2]) }
-                } }
-            }
-            if colored { q.colors = colors }
-            if out.positions.isEmpty { out = q } else { out.append(q) }
-        }
-        guard !out.triangles.isEmpty else { throw Failure("There is no mesh in this file") }
-        let (lo, hi) = out.bounds
-        return out.welded(max(1e-6, simd_length(hi - lo) * 1e-6))
     }
 }

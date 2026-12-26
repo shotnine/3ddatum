@@ -188,14 +188,7 @@ final class ViewportView: UIView, UIGestureRecognizerDelegate {
         scn.setNeedsDisplay()
     }
 
-    nonisolated static func geometry(_ p: [SIMD3<Float>], _ n: [SIMD3<Float>], _ t: [UInt32], colors: [SIMD3<Float>]? = nil) -> SCNGeometry {
-        func src(_ a: [SIMD3<Float>], _ s: SCNGeometrySource.Semantic) -> SCNGeometrySource {
-            a.withUnsafeBytes { SCNGeometrySource(data: Data($0), semantic: s, vectorCount: a.count, usesFloatComponents: true, componentsPerVector: 3, bytesPerComponent: 4, dataOffset: 0, dataStride: 16) }
-        }
-        var l = [src(p, .vertex), src(n, .normal)]
-        if let c = colors { l.append(src(c, .color)) }
-        return SCNGeometry(sources: l, elements: [SCNGeometryElement(data: t.withUnsafeBytes { Data($0) }, primitiveType: .triangles, primitiveCount: t.count / 3, bytesPerIndex: 4)])
-    }
+    static func geometry(_ p: [SIMD3<Float>], _ n: [SIMD3<Float>], _ t: [UInt32], colors: [SIMD3<Float>]? = nil) -> SCNGeometry { USDFile.geometry(p, n, t, colors: colors) }
     static func wires(_ l: [[SIMD3<Float>]], _ color: UIColor) -> SCNGeometry? {
         var p: [SIMD3<Float>] = [], i: [UInt32] = []
         for q in l where q.count > 1 { let b = UInt32(p.count); p += q; for k in 1..<UInt32(q.count) { i += [b + k - 1, b + k] } }

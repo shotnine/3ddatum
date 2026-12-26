@@ -459,12 +459,7 @@ struct ExportView: View {
                     case "stl": try one().stl().write(to: u)
                     case "obj": try one().obj().write(to: u)
                     default:
-                        let s = SCNScene()
-                        for b in l {
-                            let d = try b.shape.display(linear: q), k = SCNMaterial(), g = ViewportView.geometry(d.positions.map { SIMD3($0.x, $0.z, -$0.y) / 1000 }, d.normals.map { SIMD3($0.x, $0.z, -$0.y) }, d.triangles)
-                            k.lightingModel = .physicallyBased; k.diffuse.contents = UIColor(red: CGFloat(b.rgb.x), green: CGFloat(b.rgb.y), blue: CGFloat(b.rgb.z), alpha: 1); k.roughness.contents = 0.5; g.materials = [k]; s.rootNode.addChildNode(SCNNode(geometry: g))
-                        }
-                        guard s.write(to: u, options: nil, delegate: nil, progressHandler: nil) else { throw Failure("The USDZ file couldn't be written") }
+                        try USDFile.write(l.map { ($0.shape, $0.rgb) }.map { b in let d = try b.0.display(linear: q); return (d.positions, d.normals, d.triangles, b.1) }, to: u)
                     }
                     return u
                 }

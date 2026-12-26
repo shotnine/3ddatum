@@ -17,11 +17,11 @@ if [[ "${1:-}" != "--same" ]]; then
   ver="$major.$minor.$patch"
   pb "$plist" "$ver" "$build" >/dev/null
 fi
-echo "Building Datum $ver ($build)…"
+echo "Building 3D Datum $ver ($build)…"
 [[ -f kernel/ios/lib/libTKernel.a ]] || { echo "Build the modelling kernel first: kernel/build.sh ios"; exit 1; }
 xtool dev build --ipa -c release
 # xtool stores files uncompressed; the kernel makes that worth fixing.
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-unzip -q xtool/Datum.ipa -d "$tmp"; rm -f "xtool/Datum-$ver.ipa"
-(cd "$tmp" && zip -qr -9 app.zip Payload); mv "$tmp/app.zip" "xtool/Datum-$ver.ipa"
-echo "Wrote xtool/Datum-$ver.ipa"
+unzip -q xtool/Datum.ipa -d "$tmp"; rm -f "xtool/3DDatum-$ver.ipa"
+(cd "$tmp" && zip -qr -9 app.zip Payload); mv "$tmp/app.zip" "xtool/3DDatum-$ver.ipa"
+echo "Wrote xtool/3DDatum-$ver.ipa"

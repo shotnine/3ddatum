@@ -224,7 +224,7 @@ public struct Milling: Sendable {
     /// Plain G-code that GRBL, LinuxCNC, Mach3 and most hobby controllers read.
     public func gcode(name: String) -> String {
         func n(_ v: Double) -> String { String(format: "%.3f", v == 0 ? 0 : v) }
-        var s = "(\(name.filter { $0.isASCII && $0 != "(" && $0 != ")" }) - Datum)\n(Tool: \(setup.cutter.rawValue) \(n(setup.diameter)) mm)\n(Zero: centre of the stock, on its top)\n(Stock: \(n(stock.hi.x - stock.lo.x)) x \(n(stock.hi.y - stock.lo.y)) x \(n(-stock.lo.z)) mm)\nG21 G90 G17 G94\nM3 S\(Int(setup.rpm))\nG0 Z\(n(setup.safe))\n"
+        var s = "(\(name.filter { $0.isASCII && $0 != "(" && $0 != ")" }) - 3D Datum)\n(Tool: \(setup.cutter.rawValue) \(n(setup.diameter)) mm)\n(Zero: centre of the stock, on its top)\n(Stock: \(n(stock.hi.x - stock.lo.x)) x \(n(stock.hi.y - stock.lo.y)) x \(n(-stock.lo.z)) mm)\nG21 G90 G17 G94\nM3 S\(Int(setup.rpm))\nG0 Z\(n(setup.safe))\n"
         var last = Vec3(.infinity, .infinity, setup.safe), mode = "G0", feed = 0.0
         for m in moves {
             var w: [String] = []

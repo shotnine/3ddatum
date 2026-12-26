@@ -78,7 +78,7 @@ struct EditorView: View {
             }.presentationDetents(s == .drawing || s == .browser || s == .parameters ? [.large] : [.medium, .large]).presentationBackgroundInteraction(.enabled(upThrough: .medium))
         }
         .alert("Something went wrong", isPresented: Binding(get: { w.problem != nil }, set: { if !$0 { w.problem = nil } })) { Button("OK") {} } message: { Text(w.problem ?? "") }
-        .alert("Datum stopped while rebuilding this design", isPresented: $w.wasCrashed) { Button("OK") {} } message: { Text("The last step was left out so the design can open. Drag the timeline marker forward to try it again, or edit or delete that step.") }
+        .alert("3D Datum stopped while rebuilding this design", isPresented: $w.wasCrashed) { Button("OK") {} } message: { Text("The last step was left out so the design can open. Drag the timeline marker forward to try it again, or edit or delete that step.") }
         .statusBarHidden(false).toolbar(.hidden, for: .navigationBar).interactiveDismissDisabled()
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }

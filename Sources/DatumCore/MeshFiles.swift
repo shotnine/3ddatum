@@ -21,7 +21,7 @@ extension TriMesh {
         return d
     }
     public func obj() -> Data {
-        var s = "# Datum, millimetres\n"
+        var s = "# 3D Datum, millimetres\n"
         let hasColor = colors.count == positions.count
         for (i, p) in positions.enumerated() {
             s += "v \(p.x) \(p.y) \(p.z)"
@@ -33,7 +33,7 @@ extension TriMesh {
     }
     public func ply() -> Data {
         let hasColor = colors.count == positions.count
-        var d = Data("ply\nformat binary_little_endian 1.0\ncomment Datum, millimetres\nelement vertex \(positions.count)\nproperty float x\nproperty float y\nproperty float z\n\(hasColor ? "property uchar red\nproperty uchar green\nproperty uchar blue\n" : "")element face \(triangleCount)\nproperty list uchar int vertex_indices\nend_header\n".utf8)
+        var d = Data("ply\nformat binary_little_endian 1.0\ncomment 3D Datum, millimetres\nelement vertex \(positions.count)\nproperty float x\nproperty float y\nproperty float z\n\(hasColor ? "property uchar red\nproperty uchar green\nproperty uchar blue\n" : "")element face \(triangleCount)\nproperty list uchar int vertex_indices\nend_header\n".utf8)
         for (i, p) in positions.enumerated() { d.put(p.x); d.put(p.y); d.put(p.z); if hasColor { d.append(contentsOf: [colors[i].x, colors[i].y, colors[i].z]) } }
         for t in stride(from: 0, to: triangles.count, by: 3) { d.append(3); for k in 0..<3 { d.put(Int32(triangles[t + k])) } }
         return d
@@ -41,7 +41,7 @@ extension TriMesh {
     /// A 3MF print file with one object per body.
     public static func threeMF(_ parts: [(name: String, mesh: TriMesh, rgb: SIMD3<Float>)]) -> Data {
         func esc(_ s: String) -> String { s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: "\"", with: "&quot;") }
-        var x = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\"><metadata name=\"Application\">Datum</metadata><resources><basematerials id=\"1\">"
+        var x = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\"><metadata name=\"Application\">3D Datum</metadata><resources><basematerials id=\"1\">"
         for p in parts { let c = p.rgb * 255; x += "<base name=\"\(esc(p.name))\" displaycolor=\"#" + String(format: "%02X%02X%02X", Int(c.x), Int(c.y), Int(c.z)) + "\"/>" }
         x += "</basematerials>"
         for (i, p) in parts.enumerated() {

@@ -100,7 +100,7 @@ final class DepthScanner: NSObject, ObservableObject, ARSessionDelegate, @unchec
     func session(_ s: ARSession, didFailWithError e: Error) {
         let denied = (e as? ARError)?.code == .cameraUnauthorized
         lock.withLock { active = false }
-        DispatchQueue.main.async { self.running = false; self.message = denied ? "Datum may not use the camera. Allow it in Settings › Apps › Datum." : "The camera stopped: \(e.localizedDescription)" }
+        DispatchQueue.main.async { self.running = false; self.message = denied ? "3D Datum may not use the camera. Allow it in Settings › Apps › 3D Datum." : "The camera stopped: \(e.localizedDescription)" }
     }
     func session(_ s: ARSession, didUpdate f: ARFrame) {
         let go = lock.withLock { () -> Bool in guard active, !busy else { return false }; busy = true; return true }
@@ -267,7 +267,7 @@ struct ObjectScanView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let p = s.progress {
-                VStack(spacing: 16) { ProgressView(value: p).frame(width: 240); Text("Making the model, \(Int(p * 100))%").foregroundStyle(.white); Text("Keep Datum open. This takes a few minutes.").font(.footnote).foregroundStyle(.gray) }
+                VStack(spacing: 16) { ProgressView(value: p).frame(width: 240); Text("Making the model, \(Int(p * 100))%").foregroundStyle(.white); Text("Keep 3D Datum open. This takes a few minutes.").font(.footnote).foregroundStyle(.gray) }
             } else if let q = s.session { ObjectCaptureView(session: q).ignoresSafeArea(); ObjectScanControls(q: q, build: { s.build(done) }) }
             if let e = s.problem { Text(e).foregroundStyle(.white).padding().background(.red.opacity(0.7), in: RoundedRectangle(cornerRadius: 12)).padding() }
             VStack { HStack { Button("Cancel") { dismiss() }.buttonStyle(.bordered).tint(.white); Spacer() }; Spacer() }.padding(.horizontal)

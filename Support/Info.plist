@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>Datum</string>
+	<string>3D Datum</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -15,10 +15,10 @@
 			<string>Alternate</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.shotnine.datum.step</string>
-				<string>com.shotnine.datum.iges</string>
-				<string>com.shotnine.datum.brep</string>
-				<string>com.shotnine.datum.dxf</string>
+				<string>com.shotnine.3ddatum.step</string>
+				<string>com.shotnine.3ddatum.iges</string>
+				<string>com.shotnine.3ddatum.brep</string>
+				<string>com.shotnine.3ddatum.dxf</string>
 				<string>public.standard-tesselated-geometry-format</string>
 				<string>public.geometry-definition-format</string>
 				<string>public.polygon-file-format</string>
@@ -27,7 +27,7 @@
 		</dict>
 	</array>
 	<key>CFBundleName</key>
-	<string>Datum</string>
+	<string>3D Datum</string>
 	<key>CFBundleShortVersionString</key>
 	<string>0.1.1</string>
 	<key>CFBundleVersion</key>
@@ -37,7 +37,7 @@
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Datum uses the camera and depth sensors to scan objects in 3D and to show your designs in your room.</string>
+	<string>3D Datum uses the camera and depth sensors to scan objects in 3D and to show your designs in your room.</string>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>UILaunchScreen</key>
@@ -65,7 +65,7 @@
 			<key>UTTypeDescription</key>
 			<string>STEP model</string>
 			<key>UTTypeIdentifier</key>
-			<string>com.shotnine.datum.step</string>
+			<string>com.shotnine.3ddatum.step</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
@@ -83,7 +83,7 @@
 			<key>UTTypeDescription</key>
 			<string>IGES model</string>
 			<key>UTTypeIdentifier</key>
-			<string>com.shotnine.datum.iges</string>
+			<string>com.shotnine.3ddatum.iges</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
@@ -101,7 +101,7 @@
 			<key>UTTypeDescription</key>
 			<string>BREP model</string>
 			<key>UTTypeIdentifier</key>
-			<string>com.shotnine.datum.brep</string>
+			<string>com.shotnine.3ddatum.brep</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
@@ -118,7 +118,7 @@
 			<key>UTTypeDescription</key>
 			<string>DXF drawing</string>
 			<key>UTTypeIdentifier</key>
-			<string>com.shotnine.datum.dxf</string>
+			<string>com.shotnine.3ddatum.dxf</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>

@@ -36,7 +36,7 @@ struct HomeView: View {
                     }
                 }.padding()
             }
-            .navigationTitle("Datum")
+            .navigationTitle("3D Datum")
             .toolbar { Menu { Button("Example Design", systemImage: "cube") { example() }; Button("Recently Deleted", systemImage: "trash") { trash = true }; Button("About", systemImage: "info.circle") { about = true } } label: { Image(systemName: "ellipsis.circle") } }
             .overlay { if busy { ProgressView("Opening…").padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14)) } }
         }
@@ -88,7 +88,7 @@ struct HomeView: View {
                 case "stl", "obj", "ply": d.meshes = [MeshItem(name: n, file: f)]
                 case "usdz": let p = at.deletingPathExtension().appendingPathExtension("ply"); try TriMesh.usd(at).uprightMillimetres().ply().write(to: p); d.meshes = [MeshItem(name: n, file: p.lastPathComponent)]
                 case "dxf": var s = Sketch(); _ = try s.addDXF(String(decoding: Data(contentsOf: at), as: UTF8.self)); d.features = [Feature(name: n, kind: .sketch(SketchFeature(plane: .xy, sketch: s)))]
-                default: throw Failure("Datum opens STEP, IGES, BREP, STL, OBJ, PLY, USDZ and DXF files.")
+                default: throw Failure("3D Datum opens STEP, IGES, BREP, STL, OBJ, PLY, USDZ and DXF files.")
                 }
             }
         }
@@ -111,8 +111,8 @@ struct AboutView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section { LabeledContent("Version", value: "\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""))"); Link("Source code", destination: URL(string: "https://github.com/shotnine/datum")!) } footer: { Text("Datum is free and open source. Designs stay on this device, in Files › On My iPhone › Datum.") }
-                Section("Licenses") { Text("Datum is under the GNU LGPL 2.1.\n\nThe modelling kernel is Open CASCADE Technology 8.0.2, © OPEN CASCADE SAS, used under the LGPL 2.1 with the Open CASCADE exception. Its source is at github.com/Open-Cascade-SAS/OCCT, and the build script in Datum's repository lets you build Datum with a changed copy.").font(.footnote) }
+                Section { LabeledContent("Version", value: "\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""))"); Link("Source code", destination: URL(string: "https://github.com/shotnine/3ddatum")!) } footer: { Text("3D Datum is free and open source. Designs stay on this device, in Files › On My iPhone › 3D Datum.") }
+                Section("Licenses") { Text("3D Datum is under the GNU LGPL 2.1.\n\nThe modelling kernel is Open CASCADE Technology 8.0.2, © OPEN CASCADE SAS, used under the LGPL 2.1 with the Open CASCADE exception. Its source is at github.com/Open-Cascade-SAS/OCCT, and the build script in 3D Datum's repository lets you build 3D Datum with a changed copy.").font(.footnote) }
             }.navigationTitle("About").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() } }
         }
     }

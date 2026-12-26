@@ -3,11 +3,11 @@
 
     update_source.py <version> <build> <ipa path> <notes file>
 
-The download URL points at the GitHub release asset Datum-<version>.ipa under tag v<version>.
+The download URL points at the GitHub release asset 3DDatum-<version>.ipa under tag v<version>.
 """
 import datetime, json, os, sys
 
-REPO = "shotnine/datum"
+REPO = "shotnine/3ddatum"
 here = os.path.dirname(os.path.abspath(__file__))
 path = os.path.join(here, "source.json")
 
@@ -21,13 +21,13 @@ app["versions"].insert(0, {
     "buildVersion": build,
     "date": datetime.date.today().isoformat(),
     "localizedDescription": notes,
-    "downloadURL": f"https://github.com/{REPO}/releases/download/v{version}/Datum-{version}.ipa",
+    "downloadURL": f"https://github.com/{REPO}/releases/download/v{version}/3DDatum-{version}.ipa",
     "size": os.path.getsize(ipa),
     "minOSVersion": "17.0",
 })
 src["news"] = [n for n in src.get("news", []) if n.get("identifier") != f"release-{version}"]
 src["news"].insert(0, {
-    "title": f"Datum {version}",
+    "title": f"3D Datum {version}",
     "identifier": f"release-{version}",
     "caption": notes.splitlines()[0].lstrip("-*# ").strip()[:120] if notes else "New version",
     "date": datetime.date.today().isoformat(),

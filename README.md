@@ -1,4 +1,4 @@
-# Datum
+# 3D Datum
 
 Parametric CAD and 3D scanning for iPhone and iPad. Free, open source, and it works offline.
 
@@ -36,7 +36,7 @@ Then remove the table, close holes, smooth, simplify, set the true size, and mak
 
 ## What it doesn't do
 
-Datum covers the everyday core of a program like Fusion, not all of it. There are no assemblies with moving joints, sculpted (T-spline) forms, sheet metal, generative design, electronics, rendering, 4 or 5-axis machining, or shared cloud projects. It can't open Fusion's own `.f3d` files; export STEP from there instead.
+3D Datum covers the everyday core of a program like Fusion, not all of it. There are no assemblies with moving joints, sculpted (T-spline) forms, sheet metal, generative design, electronics, rendering, 4 or 5-axis machining, or shared cloud projects. It can't open Fusion's own `.f3d` files; export STEP from there instead.
 
 Stress results are estimates for comparing ideas. G-code knows nothing about your clamps or tool holder: simulate it first.
 
@@ -45,10 +45,12 @@ Stress results are estimates for comparing ideas. G-code knows nothing about you
 Add this source in AltStore or SideStore:
 
 ```
-https://raw.githubusercontent.com/shotnine/datum/main/altstore/source.json
+https://raw.githubusercontent.com/shotnine/3ddatum/main/altstore/source.json
 ```
 
-Or take the IPA from [Releases](https://github.com/shotnine/datum/releases). Needs iOS 17.
+Or take the IPA from [Releases](https://github.com/shotnine/3ddatum/releases). Needs iOS 17.
+
+**Coming from Datum 0.1.0?** The app has a new name and installs next to the old one. In Files › On My iPhone, copy the designs from `Datum/Designs` to `3D Datum/Designs`, then delete the old app.
 
 ## Build
 
@@ -56,7 +58,7 @@ On Linux or macOS with Swift 6, [xtool](https://github.com/xtool-org/xtool), CMa
 
 ```sh
 kernel/build.sh ios      # once; fetches and compiles Open CASCADE (about an hour)
-./build.sh --same        # makes xtool/Datum-<version>.ipa
+./build.sh --same        # makes xtool/3DDatum-<version>.ipa
 ```
 
 Tests run on Linux: `kernel/build.sh linux`, then `./check.sh`. `./typecheck.sh` checks the app code without the kernel.
@@ -72,4 +74,4 @@ Tests run on Linux: `kernel/build.sh linux`, then `./check.sh`. `./typecheck.sh`
 
 [LGPL 2.1](LICENSE). The modelling kernel is [Open CASCADE Technology](https://github.com/Open-Cascade-SAS/OCCT) 8.0.2, unmodified, © OPEN CASCADE SAS, under the LGPL 2.1 with the [Open CASCADE exception](kernel/OCCT_LGPL_EXCEPTION.txt). To use a changed copy, edit `kernel/occt` and build as above.
 
-Datum is not connected with Autodesk. Fusion is a trademark of Autodesk, Inc.
+3D Datum is not connected with Autodesk. Fusion is a trademark of Autodesk, Inc.

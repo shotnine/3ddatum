@@ -47,7 +47,7 @@ import SwiftUI
     }
     static func load(_ u: URL) throws -> Design {
         do { return try JSONDecoder().decode(Design.self, from: Data(contentsOf: u.appendingPathComponent("design.json"))) }
-        catch { throw Failure("This design can't be opened. It may come from a newer version of Datum.") }
+        catch { throw Failure("This design can't be opened. It may come from a newer version of 3D Datum.") }
     }
     func rename(_ e: Entry, to n: String) {
         guard Self.clean(n) != e.name else { return }

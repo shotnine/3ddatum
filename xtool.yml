@@ -1,5 +1,5 @@
 version: 1
-bundleID: com.shotnine.datum
+bundleID: com.shotnine.3ddatum
 product: Datum
 infoPath: Support/Info.plist
 iconPath: Support/AppIcon.png
